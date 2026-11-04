@@ -3,35 +3,37 @@ import ConfirmDialog from './ConfirmDialog';
 import MediaBrowser from './MediaBrowser';
 import { requestJson } from '../utils/api';
 import { formatDateTime } from '../utils/format';
+import { displaySource } from '../utils/media';
 
-export default function ChannelManager({ onNavigateToQueue }) {
+export default function ChannelManager({ profileId, onOpenProfile, onCloseProfile, onNavigateToQueue }) {
   const [stopProfile, setStopProfile] = useState(null);
   const [channels, setChannels] = useState([]);
   const [newUrl, setNewUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [selectedChannel, setSelectedChannel] = useState(null);
+  const selectedChannel = channels.find((channel) => channel.id === profileId);
   const archiveSection = useRef(null);
   const archiveHeading = useRef(null);
+  const profilesHeading = useRef(null);
   const profileTrigger = useRef(null);
   const profileScroll = useRef(0);
 
   const openArchive = (channel, event) => {
     profileTrigger.current = event.currentTarget;
     profileScroll.current = window.scrollY;
-    setSelectedChannel(channel);
+    onOpenProfile(channel.id);
   };
 
   useEffect(() => {
-    if (selectedChannel) {
+    if (profileId) {
       archiveHeading.current?.focus({ preventScroll: true });
       archiveSection.current?.scrollIntoView({ block: 'start' });
     } else if (profileTrigger.current) {
       profileTrigger.current.focus({ preventScroll: true });
       window.scrollTo({ top: profileScroll.current });
     }
-  }, [selectedChannel]);
+  }, [profileId]);
 
   const fetchChannels = async () => {
     const data = await requestJson('/api/channels', {}, 'Failed to load profiles');
@@ -99,24 +101,31 @@ export default function ChannelManager({ onNavigateToQueue }) {
   return (
     <div className="channel-console">
       {stopProfile !== null && <ConfirmDialog title="Stop monitoring profile?" message={`Stop checking ${stopProfile} for new posts? Existing archived media will be kept.`} confirmLabel="Stop monitoring" onConfirm={() => handleRemoveChannel(stopProfile)} onClose={() => setStopProfile(null)} />}
-      {selectedChannel ? (
+      {profileId ? (
         <section className="profile-archive" aria-labelledby="profile-archive-heading" ref={archiveSection}>
           <div className="panel profile-archive-header">
-            <button type="button" className="btn btn-secondary" onClick={() => setSelectedChannel(null)}>
+            <button type="button" className="btn btn-secondary" onClick={() => {
+              if (!profileTrigger.current) profileTrigger.current = profilesHeading.current;
+              onCloseProfile();
+            }}>
               <span aria-hidden="true">←</span> Back to profiles
             </button>
             <div className="section-heading">
               <div>
-                <h2 id="profile-archive-heading" className="logo-text" tabIndex={-1} ref={archiveHeading}>@{selectedChannel.username}</h2>
+                <h2 id="profile-archive-heading" className="logo-text" tabIndex={-1} ref={archiveHeading}>{displaySource(profileId)}</h2>
                 <p>Archived media from this profile. Open any item to watch or view it.</p>
               </div>
-              <a href={selectedChannel.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">Open TikTok <span aria-hidden="true">↗</span></a>
+              {selectedChannel?.url ? (
+                <a href={selectedChannel.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+                  {profileId.startsWith('@') ? 'Open TikTok' : 'Open source'} <span aria-hidden="true">↗</span>
+                </a>
+              ) : null}
             </div>
           </div>
-          <MediaBrowser key={selectedChannel.id} channelId={selectedChannel.id} />
+          <MediaBrowser key={profileId} channelId={profileId} />
         </section>
       ) : null}
-      <div hidden={Boolean(selectedChannel)}>
+      <div hidden={Boolean(profileId)}>
       <section className="panel">
         <div className="section-heading">
           <div>
@@ -151,7 +160,7 @@ export default function ChannelManager({ onNavigateToQueue }) {
       <section className="panel">
         <div className="section-heading">
           <div>
-            <h2 className="logo-text">Monitored profiles</h2>
+            <h2 className="logo-text" tabIndex={-1} ref={profilesHeading}>Monitored profiles</h2>
             <p>{channels.length} profiles tracked. Select a profile to browse its archived media.</p>
           </div>
         </div>

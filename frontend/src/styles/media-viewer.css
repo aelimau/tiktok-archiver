@@ -278,9 +278,31 @@
   gap: 12px;
 }
 
+.author-badge-container:is(a, button) {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.author-badge-container:is(a, button):hover .author-username {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.author-badge-container:is(a, button):focus-visible {
+  outline-offset: 4px;
+}
+
 .author-avatar-circle {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -300,6 +322,7 @@
   font-size: 15px;
   font-weight: 700;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .post-type-badge {

@@ -6,6 +6,7 @@ import {
   getAvatarColor,
   isGroupedMedia,
   partitionGroupedMedia,
+  profileArchiveHref,
 } from '../../utils/media';
 
 export default function ArchiveViewer({
@@ -17,6 +18,7 @@ export default function ArchiveViewer({
   slideIndex,
   setSlideIndex,
   onClose,
+  onViewProfile,
   onPrevious,
   onNext,
   canPrevious,
@@ -25,6 +27,11 @@ export default function ArchiveViewer({
   positionLabel,
   pageSize,
 }) {
+  const authorName = displaySource(post.channel_id);
+  const AuthorBadge = onViewProfile ? 'button' : post.channel_id ? 'a' : 'div';
+  const authorAction = onViewProfile
+    ? { type: 'button', onClick: onViewProfile }
+    : post.channel_id ? { href: profileArchiveHref(post.channel_id) } : {};
   const grouped = isGroupedMedia(post.type);
   const { slides, audioTracks } = useMemo(
     () => (grouped
@@ -221,15 +228,19 @@ export default function ArchiveViewer({
 
           <div className="media-info-pane">
             <div className="info-pane-header">
-              <div className="author-badge-container">
-                <div className="author-avatar-circle" style={{ background: getAvatarColor(post.channel_id) }}>
+              <AuthorBadge
+                className="author-badge-container"
+                aria-label={post.channel_id ? `View archived posts from ${authorName}` : undefined}
+                {...authorAction}
+              >
+                <span className="author-avatar-circle" style={{ background: getAvatarColor(post.channel_id) }} aria-hidden="true">
                   {avatarText(post.channel_id)}
-                </div>
-                <div className="author-meta-text">
-                  <span className="author-username">{displaySource(post.channel_id)}</span>
+                </span>
+                <span className="author-meta-text">
+                  <span className="author-username">{authorName}</span>
                   <span className="post-type-badge">{post.type}</span>
-                </div>
-              </div>
+                </span>
+              </AuthorBadge>
             </div>
             <div className="info-pane-body">
               {grouped && slideCount > 1 ? (

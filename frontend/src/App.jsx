@@ -6,6 +6,7 @@ import CookieEditor from './components/CookieEditor';
 import LogQueue from './components/LogQueue';
 import { requestJson } from './utils/api';
 import { formatBytes } from './utils/format';
+import { profileArchiveHref } from './utils/media';
 
 const tabs = [
   { id: 'browser', label: 'Archive', shortLabel: 'Archive', icon: 'grid', description: 'Browse and manage your saved media.' },
@@ -49,8 +50,10 @@ function Brand() {
 }
 
 export default function App() {
-  const initialTab = window.location.hash.replace('#', '');
-  const [activeTab, setActiveTab] = useState(tabs.some((tab) => tab.id === initialTab) ? initialTab : 'browser');
+  const [locationHash, setLocationHash] = useState(() => window.location.hash);
+  const [tabId, query] = locationHash.slice(1).split('?');
+  const activeTab = tabs.some((tab) => tab.id === tabId) ? tabId : 'browser';
+  const profileId = activeTab === 'channels' ? new URLSearchParams(query).get('profile') : null;
   const [status, setStatus] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -58,9 +61,13 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
 
+  const updateLocation = (hash) => {
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    setLocationHash(hash);
+  };
+
   const navigate = (tabId) => {
-    setActiveTab(tabId);
-    if (window.location.hash !== `#${tabId}`) window.history.pushState(null, '', `#${tabId}`);
+    updateLocation(`#${tabId}`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -88,10 +95,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleHashChange = () => {
-      const nextTab = window.location.hash.replace('#', '');
-      setActiveTab(tabs.some((tab) => tab.id === nextTab) ? nextTab : 'browser');
-    };
+    const handleHashChange = () => setLocationHash(window.location.hash);
     const handleBeforeInstall = (event) => {
       event.preventDefault();
       setInstallPrompt(event);
@@ -143,7 +147,14 @@ export default function App() {
   const activePage = useMemo(() => tabs.find((tab) => tab.id === activeTab) || tabs[0], [activeTab]);
 
   const renderContent = () => {
-    if (activeTab === 'channels') return <ChannelManager onNavigateToQueue={() => navigate('queue')} />;
+    if (activeTab === 'channels') return (
+      <ChannelManager
+        profileId={profileId}
+        onOpenProfile={(id) => updateLocation(profileArchiveHref(id))}
+        onCloseProfile={() => updateLocation('#channels')}
+        onNavigateToQueue={() => navigate('queue')}
+      />
+    );
     if (activeTab === 'downloader') return <DownloaderForm onNavigateToQueue={() => navigate('queue')} />;
     if (activeTab === 'cookies') return <CookieEditor />;
     if (activeTab === 'queue') return <LogQueue onQueueChanged={fetchStatus} status={status} />;

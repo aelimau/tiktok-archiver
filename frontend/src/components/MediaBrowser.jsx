@@ -374,6 +374,7 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '' }) {
           slideIndex={slideIndex}
           setSlideIndex={setSlideIndex}
           onClose={closePost}
+          onViewProfile={channelId === activePost.channel_id ? closePost : undefined}
           onPrevious={handlePrevious}
           onNext={handleNext}
           canPrevious={canNavigatePrevious}
