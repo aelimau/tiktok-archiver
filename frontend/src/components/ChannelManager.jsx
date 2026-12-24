@@ -5,14 +5,24 @@ import { requestJson } from '../utils/api';
 import { formatDateTime } from '../utils/format';
 import { displaySource } from '../utils/media';
 
+const SOURCES = [
+  { value: 'profile', label: 'Profile' },
+  { value: 'likes', label: 'Likes' },
+];
+
+const sourceLabel = (value) => SOURCES.find((source) => source.value === value)?.label || value;
+
 export default function ChannelManager({ profileId, onOpenProfile, onCloseProfile, onNavigateToQueue }) {
-  const [stopProfile, setStopProfile] = useState(null);
+  const [stopTarget, setStopTarget] = useState(null);
   const [channels, setChannels] = useState([]);
   const [newUrl, setNewUrl] = useState('');
+  const [newSources, setNewSources] = useState({ profile: true, likes: false });
+  const [archiveSource, setArchiveSource] = useState('profile');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const selectedChannel = channels.find((channel) => channel.id === profileId);
+  const selectedSources = SOURCES.map((source) => source.value).filter((value) => newSources[value]);
   const archiveSection = useRef(null);
   const archiveHeading = useRef(null);
   const profilesHeading = useRef(null);
@@ -22,6 +32,7 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
   const openArchive = (channel, event) => {
     profileTrigger.current = event.currentTarget;
     profileScroll.current = window.scrollY;
+    setArchiveSource('profile');
     onOpenProfile(channel.id);
   };
 
@@ -44,26 +55,27 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
     fetchChannels().catch((err) => setError(err.message));
   }, []);
 
-  const monitorProfile = async (url) => {
-    return requestJson('/api/channels', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url })
-    }, 'Failed to add profile');
+  const toggleNewSource = (value) => {
+    setNewSources((current) => ({ ...current, [value]: !current[value] }));
   };
 
   const handleAddChannel = async (e) => {
     e.preventDefault();
-    if (!newUrl.trim()) return;
+    if (!newUrl.trim() || selectedSources.length === 0) return;
 
     setLoading(true);
     setError('');
     setMessage('');
 
     try {
-      const data = await monitorProfile(newUrl.trim());
+      const data = await requestJson('/api/channels', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: newUrl.trim(), sources: selectedSources }),
+      }, 'Failed to add profile');
       setNewUrl('');
-      setMessage(`${data.channelId} queued as job #${data.job?.id || 'pending'}.`);
+      const labels = (data.sources || selectedSources).map(sourceLabel).join(' and ');
+      setMessage(`${data.channelId} queued for ${labels}.`);
       await fetchChannels();
 
       if (onNavigateToQueue) {
@@ -76,22 +88,28 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
     }
   };
 
-  const handleRemoveChannel = async (channelId) => {
-    setError('');
-    setMessage('');
-    await requestJson(`/api/channels/${encodeURIComponent(channelId)}`, {
-      method: 'DELETE'
-    }, 'Failed to stop monitoring profile');
-    setMessage(`${channelId} monitoring stopped.`);
-    await fetchChannels();
-  };
-
-  const handleRemonitor = async (url) => {
+  const handleStopSource = async ({ id, source }) => {
     setError('');
     setMessage('');
     try {
-      const data = await monitorProfile(url);
-      setMessage(`${data.channelId} monitoring restored.`);
+      await requestJson(`/api/channels/${encodeURIComponent(id)}/sources/${source}`, {
+        method: 'DELETE',
+      }, 'Failed to stop monitoring');
+      setMessage(`${id} ${sourceLabel(source)} monitoring stopped.`);
+      await fetchChannels();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleStartSource = async (id, source) => {
+    setError('');
+    setMessage('');
+    try {
+      await requestJson(`/api/channels/${encodeURIComponent(id)}/sources/${source}`, {
+        method: 'POST',
+      }, 'Failed to start monitoring');
+      setMessage(`${id} ${sourceLabel(source)} monitoring restored.`);
       await fetchChannels();
     } catch (err) {
       setError(err.message);
@@ -100,7 +118,15 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
 
   return (
     <div className="channel-console">
-      {stopProfile !== null && <ConfirmDialog title="Stop monitoring profile?" message={`Stop checking ${stopProfile} for new posts? Existing archived media will be kept.`} confirmLabel="Stop monitoring" onConfirm={() => handleRemoveChannel(stopProfile)} onClose={() => setStopProfile(null)} />}
+      {stopTarget !== null && (
+        <ConfirmDialog
+          title={`Stop ${sourceLabel(stopTarget.source).toLowerCase()} monitoring?`}
+          message={`Stop checking ${stopTarget.id} for new ${stopTarget.source === 'likes' ? 'liked videos' : 'profile posts'}? Existing archived media will be kept.`}
+          confirmLabel="Stop monitoring"
+          onConfirm={() => handleStopSource(stopTarget)}
+          onClose={() => setStopTarget(null)}
+        />
+      )}
       {profileId ? (
         <section className="profile-archive" aria-labelledby="profile-archive-heading" ref={archiveSection}>
           <div className="panel profile-archive-header">
@@ -121,8 +147,22 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
                 </a>
               ) : null}
             </div>
+            <div role="tablist" className="segmented-control archive-source-tabs" aria-label="Archive source">
+              {SOURCES.map((source) => (
+                <button
+                  key={source.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={archiveSource === source.value}
+                  className={archiveSource === source.value ? 'active' : ''}
+                  onClick={() => setArchiveSource(source.value)}
+                >
+                  {source.value === 'profile' ? 'Profile posts' : 'Liked videos'}
+                </button>
+              ))}
+            </div>
           </div>
-          <MediaBrowser key={profileId} channelId={profileId} />
+          <MediaBrowser key={`${profileId}:${archiveSource}`} channelId={profileId} source={archiveSource} />
         </section>
       ) : null}
       <div hidden={Boolean(profileId)}>
@@ -148,10 +188,24 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
               required
             />
           </div>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <fieldset className="source-picker" disabled={loading}>
+            <legend className="form-label">Archive</legend>
+            {SOURCES.map((source) => (
+              <label key={source.value} className="check-pill">
+                <input
+                  type="checkbox"
+                  checked={Boolean(newSources[source.value])}
+                  onChange={() => toggleNewSource(source.value)}
+                />
+                {source.label}
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit" className="btn btn-primary" disabled={loading || selectedSources.length === 0}>
             {loading ? 'Adding...' : 'Monitor profile'}
           </button>
         </form>
+        {selectedSources.length === 0 ? <p className="muted-cell">Select Profile, Likes, or both.</p> : null}
 
         {message && <div className="alert success" role="status">{message}</div>}
         {error && <div className="alert danger" role="alert">{error}</div>}
@@ -176,7 +230,7 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
               <thead>
                 <tr>
                   <th>Profile</th>
-                  <th>Status</th>
+                  <th>Sources</th>
                   <th>Archive count</th>
                   <th>Last scanned</th>
                   <th>Actions</th>
@@ -198,31 +252,39 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
                         </div>
                       </div>
                     </td>
-                    <td data-label="Status">
-                      <span className={`state-badge ${chan.is_monitored ? 'ok' : 'muted'}`}>
-                        {chan.is_monitored ? 'Monitored' : 'Inactive'}
-                      </span>
+                    <td data-label="Sources">
+                      <div className="source-badges">
+                        {chan.sources.map((item) => (
+                          <span key={item.source} className={`state-badge ${item.is_monitored ? 'ok' : 'muted'}`}>
+                            {sourceLabel(item.source)}: {item.is_monitored ? 'Monitored' : 'Inactive'}
+                          </span>
+                        ))}
+                      </div>
                     </td>
                     <td data-label="Archive count" className="strong-cell">
                       {chan.downloaded_count} posts
                     </td>
                     <td data-label="Last scanned" className="muted-cell">
-                      {formatDateTime(chan.last_checked_at, 'Never checked')}
+                      {chan.sources.map((item) => (
+                        <div key={item.source}>
+                          {sourceLabel(item.source)}: {formatDateTime(item.last_checked_at, 'Never checked')}
+                        </div>
+                      ))}
                     </td>
                     <td data-label="Actions">
                       <div className="row-actions">
                         <button type="button" className="btn btn-secondary" onClick={(event) => openArchive(chan, event)} aria-label={`View media from @${chan.username}`}>
                           View media
                         </button>
-                        {chan.is_monitored ? (
-                          <button type="button" className="btn btn-secondary danger-text" onClick={() => setStopProfile(chan.id)}>
-                            Stop
+                        {chan.sources.map((item) => (item.is_monitored ? (
+                          <button key={item.source} type="button" className="btn btn-secondary danger-text" onClick={() => setStopTarget({ id: chan.id, source: item.source })} aria-label={`Stop ${sourceLabel(item.source).toLowerCase()} monitoring for @${chan.username}`}>
+                            Stop {sourceLabel(item.source).toLowerCase()}
                           </button>
                         ) : (
-                          <button type="button" className="btn btn-secondary" onClick={() => handleRemonitor(chan.url)}>
-                            Re-monitor
+                          <button key={item.source} type="button" className="btn btn-secondary" onClick={() => handleStartSource(chan.id, item.source)} aria-label={`Start ${sourceLabel(item.source).toLowerCase()} monitoring for @${chan.username}`}>
+                            Start {sourceLabel(item.source).toLowerCase()}
                           </button>
-                        )}
+                        )))}
                       </div>
                     </td>
                   </tr>

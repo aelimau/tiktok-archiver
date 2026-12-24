@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { formatDate } from '../utils/format';
 import { requestJson } from '../utils/api';
 import { displaySource, fallbackThumb, isGroupedMedia, resolvePageNavigation } from '../utils/media';
-import ArchiveFilters from './archive/ArchiveFilters';
+import ArchiveFilters, { PROFILE_MEDIA_TYPE_OPTIONS } from './archive/ArchiveFilters';
 import ArchiveViewer from './archive/ArchiveViewer';
 
 const SKELETON_ITEMS = Array.from({ length: 12 }, (_, index) => index);
@@ -64,7 +64,8 @@ const MediaGrid = memo(function MediaGrid({ posts, density, openPost }) {
   );
 });
 
-export default function MediaBrowser({ onNavigateToDownload, channelId = '' }) {
+// source: '' for the whole archive; 'profile' or 'likes' for one profile's tab.
+export default function MediaBrowser({ onNavigateToDownload, channelId = '', source = '' }) {
   const [posts, setPosts] = useState([]);
   const [channels, setChannels] = useState([]);
   const [total, setTotal] = useState(0);
@@ -112,12 +113,13 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '' }) {
       search: searchQuery,
       channel_id: channelId || selectedChannels.join(','),
       type: selectedType,
+      source,
       date_from: dateFrom,
       date_to: dateTo,
       missing_thumbnail: missingThumbnail ? '1' : '',
     });
     return params.toString();
-  }, [requestedPage, limit, sort, direction, searchQuery, channelId, selectedChannels, selectedType, dateFrom, dateTo, missingThumbnail]);
+  }, [requestedPage, limit, sort, direction, searchQuery, channelId, source, selectedChannels, selectedType, dateFrom, dateTo, missingThumbnail]);
 
   const openPost = useCallback(async (post) => {
     mediaController.current?.abort();
@@ -273,6 +275,7 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '' }) {
         search: searchQuery,
         channel_id: channelId || selectedChannels.join(','),
         type: selectedType || 'video',
+        source,
         date_from: dateFrom,
         date_to: dateTo,
         missing_thumbnail: missingThumbnail ? '1' : '',
@@ -306,6 +309,7 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '' }) {
         setFiltersOpen={setFiltersOpen}
         selectedType={selectedType}
         setSelectedType={setSelectedType}
+        mediaTypes={source ? PROFILE_MEDIA_TYPE_OPTIONS : undefined}
         selectedChannels={selectedChannels}
         toggleChannel={toggleChannel}
         channels={channels}

@@ -1,27 +1,44 @@
 import fs from 'fs';
 import path from 'path';
 import { database as defaultDatabase } from './database.js';
-import { normalizeProfileUrl, requireTikTokUsername } from './identity.js';
+import { normalizeProfileUrl, profileSourceFromUrl, requireTikTokUsername } from './identity.js';
 import { logger } from './logger.js';
+import { ApiError } from './validation.js';
 import {
   getChannelById,
-  getMonitoredChannels,
   upsertChannel,
-  setMonitored,
   updateLastChecked,
   updateChannelUrl,
-  getMonitoredUrls,
+  getMonitoredSourceUrls,
+  getMonitoredChannelSources,
   listChannels as repoListChannels,
+  listChannelSources,
+  listChannelSourceCounts,
+  upsertChannelSource,
+  setChannelSourcesMonitored,
+  updateChannelSourceLastChecked,
+  refreshChannelMonitored,
 } from './repositories/channel-repository.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+const SOURCE_NAMES = ['profile', 'likes'];
+
+// The profile URL without the /liked suffix, e.g. https://www.tiktok.com/@alice
+const baseProfileUrl = (url) => url.replace(/\/liked$/, '');
+
+// URL of one source: the profile itself, or its liked-videos page.
+export const sourceUrlFor = (baseUrl, source) =>
+  source === 'likes' ? `${baseUrl}/liked` : baseUrl;
+
+const sourceKey = (channelId, source) => `${channelId}\u0000${source}`;
 
 /**
  * Deep monitored-profiles module.
  *
  * Owns reconciliation between channels.txt and SQLite, profile mutations,
- * scheduled scan requests, and monitor timing. The text file and SQLite remain
- * two intentional adapters to the same operational state.
+ * scheduled scan requests, and monitor timing. Each profile has up to two
+ * monitored sources: 'profile' (its posts) and 'likes' (videos it liked).
+ * The text file and SQLite remain two intentional adapters to the same state.
  */
 export const createMonitoredProfiles = ({
   channelsFile,
@@ -49,27 +66,37 @@ export const createMonitoredProfiles = ({
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith('#'));
 
-    const fileChannelIds = [];
+    const fileSources = new Set();
+    const touched = new Set();
 
     for (const line of lines) {
       try {
         const url = normalizeProfileUrl(line);
         const id = requireTikTokUsername(url);
-        fileChannelIds.push(id);
+        const source = profileSourceFromUrl(url);
+        fileSources.add(sourceKey(id, source));
 
         const existing = await getChannelById(get, id);
         if (existing) {
-          await updateChannelUrl(run, id, url);
+          await updateChannelUrl(run, id, baseProfileUrl(url));
         } else {
           await upsertChannel(run, {
             id,
             username: id.replace(/^@/, ''),
-            url,
+            url: baseProfileUrl(url),
             created_at: new Date().toISOString(),
             is_monitored: 1,
           });
           logger.info('channel synced from file', { channel_id: id });
         }
+        await upsertChannelSource(run, {
+          channel_id: id,
+          source,
+          url,
+          created_at: new Date().toISOString(),
+          is_monitored: 1,
+        });
+        touched.add(id);
       } catch (error) {
         logger.warn('ignored invalid channels file entry', {
           entry: line,
@@ -79,50 +106,131 @@ export const createMonitoredProfiles = ({
     }
 
     const dbMonitored = await all(
-      'SELECT id FROM channels WHERE is_monitored = 1',
+      'SELECT channel_id, source FROM channel_sources WHERE is_monitored = 1',
     );
-    for (const channel of dbMonitored) {
-      if (!fileChannelIds.includes(channel.id)) {
-        await setMonitored(run, channel.id, 0);
-        logger.info('channel unmonitored from file sync', {
-          channel_id: channel.id,
+    for (const row of dbMonitored) {
+      if (!fileSources.has(sourceKey(row.channel_id, row.source))) {
+        await setChannelSourcesMonitored(run, row.channel_id, 0, row.source);
+        touched.add(row.channel_id);
+        logger.info('channel source unmonitored from file sync', {
+          channel_id: row.channel_id,
+          source: row.source,
         });
       }
+    }
+
+    for (const channelId of touched) {
+      await refreshChannelMonitored(run, channelId);
     }
   };
 
   const syncToFile = async () => {
     ensureFile();
-    const monitored = await getMonitoredUrls(all);
-    const nextContent = `${monitored.map((channel) => channel.url).join('\n')}\n`;
+    const monitored = await getMonitoredSourceUrls(all);
+    const nextContent = `${monitored.map((row) => row.url).join('\n')}\n`;
     const temporaryFile = `${channelsFile}.${process.pid}.tmp`;
     fs.writeFileSync(temporaryFile, nextContent, 'utf8');
     fs.renameSync(temporaryFile, channelsFile);
   };
 
-  const listChannels = async () => repoListChannels(all);
+  const listChannels = async () => {
+    const [channels, sources, counts] = await Promise.all([
+      repoListChannels(all),
+      listChannelSources(all),
+      listChannelSourceCounts(all),
+    ]);
+    return channels.map((channel) => {
+      const baseUrl = baseProfileUrl(channel.url);
+      return {
+        ...channel,
+        sources: SOURCE_NAMES.map((source) => {
+          const row = sources.find(
+            (item) => item.channel_id === channel.id && item.source === source,
+          );
+          const count = counts.find(
+            (item) => item.channel_id === channel.id && item.source === source,
+          );
+          return {
+            source,
+            url: row?.url || sourceUrlFor(baseUrl, source),
+            is_monitored: row?.is_monitored ? 1 : 0,
+            last_checked_at: row?.last_checked_at || null,
+            downloaded_count: count?.count || 0,
+          };
+        }),
+      };
+    });
+  };
 
-  const monitorProfile = async (input) => {
+  /**
+   * Start monitoring a profile for the given sources.
+   * @param {string} input - profile URL or @handle (a /liked URL also adds 'likes')
+   * @param {string[]} [sources=['profile']]
+   * @returns {Promise<{id: string, url: string, sources: Array<{source: string, url: string}>}>}
+   */
+  const monitorProfile = async (input, sources = ['profile']) => {
     const url = normalizeProfileUrl(input);
     const id = requireTikTokUsername(url);
+    const base = baseProfileUrl(url);
+    const wanted = new Set(sources);
+    if (profileSourceFromUrl(url) === 'likes') wanted.add('likes');
+
     const existing = await getChannelById(get, id);
     if (existing) {
-      await updateChannelUrl(run, id, url);
+      await updateChannelUrl(run, id, base);
     } else {
       await upsertChannel(run, {
         id,
         username: id.replace(/^@/, ''),
-        url,
+        url: base,
         created_at: new Date().toISOString(),
         is_monitored: 1,
       });
     }
+
+    const monitoredSources = [];
+    for (const source of wanted) {
+      const sourceUrl = sourceUrlFor(base, source);
+      await upsertChannelSource(run, {
+        channel_id: id,
+        source,
+        url: sourceUrl,
+        created_at: new Date().toISOString(),
+        is_monitored: 1,
+      });
+      monitoredSources.push({ source, url: sourceUrl });
+    }
+    await refreshChannelMonitored(run, id);
     await syncToFile();
-    return { id, url };
+    return { id, url: base, sources: monitoredSources };
   };
 
-  const stopMonitoring = async (id) => {
-    await setMonitored(run, id, 0);
+  /**
+   * Resume monitoring one source of an existing profile.
+   * @returns {Promise<{id: string, source: string, url: string}>}
+   */
+  const startSource = async (id, source) => {
+    const channel = await getChannelById(get, id);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Channel not found');
+    const url = sourceUrlFor(baseProfileUrl(normalizeProfileUrl(id)), source);
+    await upsertChannelSource(run, {
+      channel_id: id,
+      source,
+      url,
+      created_at: new Date().toISOString(),
+      is_monitored: 1,
+    });
+    await refreshChannelMonitored(run, id);
+    await syncToFile();
+    return { id, source, url };
+  };
+
+  /**
+   * Stop monitoring one source, or every source of the profile when source is omitted.
+   */
+  const stopMonitoring = async (id, source = null) => {
+    await setChannelSourcesMonitored(run, id, 0, source);
+    await refreshChannelMonitored(run, id);
     await syncToFile();
   };
 
@@ -132,12 +240,16 @@ export const createMonitoredProfiles = ({
     nextRunAt = new Date(Date.now() + intervalMs).toISOString();
     logger.info('monitor scan started');
     await syncFromFile();
-    const monitored = await getMonitoredChannels(all);
-    for (const channel of monitored) {
-      await queue.enqueue(channel.url, 'channel');
-      await updateLastChecked(run, channel.id);
+    const monitored = await getMonitoredChannelSources(all);
+    for (const row of monitored) {
+      await queue.enqueue(row.url, 'channel', {
+        source: row.source,
+        channelId: row.channel_id,
+      });
+      await updateChannelSourceLastChecked(run, row.channel_id, row.source);
+      await updateLastChecked(run, row.channel_id);
     }
-    logger.info('monitor scan finished', { channel_count: monitored.length });
+    logger.info('monitor scan finished', { source_count: monitored.length });
   };
 
   const startMonitor = () => {
@@ -170,6 +282,7 @@ export const createMonitoredProfiles = ({
     syncToFile,
     listChannels,
     monitorProfile,
+    startSource,
     stopMonitoring,
     runMonitor,
     startMonitor,

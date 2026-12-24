@@ -26,7 +26,7 @@ RUN apk add --no-cache python3 ffmpeg curl \
     && apk add --no-cache --virtual .pip-deps py3-pip \
     && python3 -m venv /opt/media-tools \
     && /opt/media-tools/bin/pip install --no-cache-dir --upgrade pip \
-    && /opt/media-tools/bin/pip install --no-cache-dir yt-dlp gallery-dl curl_cffi \
+    && /opt/media-tools/bin/pip install --no-cache-dir yt-dlp gallery-dl curl_cffi uv\
     && apk del .pip-deps
 
 ENV PATH="/opt/media-tools/bin:${PATH}" \

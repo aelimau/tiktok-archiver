@@ -125,16 +125,24 @@ export const updateJobStatus = async (
  * @param {string} type
  * @param {Object} [options={}]
  * @param {number} [options.maxAttempts=3]
+ * @param {string} [options.channelId] - monitored profile the job's files are archived under
+ * @param {string} [options.source] - 'profile' or 'likes'
+ * @param {string} [options.mediaKind] - 'video' or 'slideshow', detected during the scan
  * @returns {Promise<Object>} Job result with id, url, type, status
  */
 export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
   validateJobType(type);
 
   const time = new Date().toISOString();
+  const context = [
+    options.channelId || null,
+    options.source || null,
+    options.mediaKind || null,
+  ];
   try {
     const result = await dbRun(
-      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts) VALUES (?, ?, ?, ?, ?)`,
-      [url, type, 'pending', time, options.maxAttempts || 3],
+      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [url, type, 'pending', time, options.maxAttempts || 3, ...context],
     );
     return {
       id: result.lastID,
@@ -155,9 +163,11 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
           `UPDATE download_jobs
            SET type = ?, status = 'pending', progress = 0, log_output = '', error_message = NULL,
                created_at = ?, started_at = NULL, completed_at = NULL, attempt_count = 0,
-               next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL
+               next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
+               channel_id = COALESCE(?, channel_id), source = COALESCE(?, source),
+               media_kind = COALESCE(?, media_kind)
            WHERE id = ?`,
-          [type, time, existingJob.id],
+          [type, time, ...context, existingJob.id],
         );
         return {
           id: existingJob.id,

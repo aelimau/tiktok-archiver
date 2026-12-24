@@ -151,8 +151,38 @@ export const initDb = async () => {
   await addColumnIfMissing('download_jobs', 'next_attempt_at', 'TEXT');
   await addColumnIfMissing('download_jobs', 'last_error_class', 'TEXT');
   await addColumnIfMissing('download_jobs', 'cancelled_at', 'TEXT');
+  // Where a job's files go: the monitored profile (channel_id), the source
+  // ('profile' or 'likes'), and the media kind detected during the scan.
+  await addColumnIfMissing('download_jobs', 'source', 'TEXT');
+  await addColumnIfMissing('download_jobs', 'channel_id', 'TEXT');
+  await addColumnIfMissing('download_jobs', 'media_kind', 'TEXT');
+
+  // One row per monitored profile source ('profile' or 'likes').
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS channel_sources (
+      channel_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      url TEXT NOT NULL,
+      is_monitored INTEGER DEFAULT 1,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (channel_id, source)
+    )
+  `);
+
+  // Which monitored profile and source shows a post. A post is stored once in
+  // posts; this table holds the links to every profile that shows it.
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS post_sources (
+      post_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      PRIMARY KEY (post_id, channel_id, source)
+    )
+  `);
 
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_jobs_status_next ON download_jobs (status, next_attempt_at, id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_post_sources_channel_source ON post_sources (channel_id, source, post_id)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_job_logs_job_id ON download_job_logs (job_id, id)');
 
   await dbRun(
@@ -164,6 +194,32 @@ export const initDb = async () => {
   
   // Run database healing to fix any existing corrupt/numeric channel mappings
   await healDatabase();
+  await backfillSourceLinks();
+};
+
+// One-time migration for the profile/likes split: every existing channel gets a
+// 'profile' source with its current monitoring state, and every existing post is
+// linked to its author's profile. Runs after healing so channel_id is final.
+// Only database rows change; no files move.
+const SOURCE_BACKFILL_VERSION = '002_profile_source_backfill';
+
+const backfillSourceLinks = async () => {
+  const applied = await dbGet('SELECT version FROM schema_migrations WHERE version = ?', [SOURCE_BACKFILL_VERSION]);
+  if (applied) return;
+
+  await dbRun(`
+    INSERT OR IGNORE INTO channel_sources (channel_id, source, url, is_monitored, last_checked_at, created_at)
+    SELECT id, 'profile', url, is_monitored, last_checked_at, created_at FROM channels
+  `);
+  await dbRun(`
+    INSERT OR IGNORE INTO post_sources (post_id, channel_id, source)
+    SELECT id, channel_id, 'profile' FROM posts
+  `);
+  await dbRun(
+    'INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)',
+    [SOURCE_BACKFILL_VERSION, new Date().toISOString()],
+  );
+  logger.info('profile source backfill completed');
 };
 
 const parseMetadata = (metadataJson) => {

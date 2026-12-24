@@ -81,7 +81,10 @@ describe('job-repository', () => {
         max_attempts INTEGER DEFAULT 3,
         next_attempt_at TEXT,
         last_error_class TEXT,
-        cancelled_at TEXT
+        cancelled_at TEXT,
+        channel_id TEXT,
+        source TEXT,
+        media_kind TEXT
       )
     `);
     await dbRun(`

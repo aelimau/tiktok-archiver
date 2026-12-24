@@ -2,6 +2,14 @@ import React from 'react';
 
 const MEDIA_TYPES = ['', 'video', 'slideshow', 'image', 'gallery', 'audio'];
 const DENSITIES = ['dense', 'compact', 'wide'];
+const capitalize = (value) => (value ? value[0].toUpperCase() + value.slice(1) : 'All');
+export const ALL_MEDIA_TYPE_OPTIONS = MEDIA_TYPES.map((value) => ({ value, label: capitalize(value) }));
+// Profile tabs show videos and photos (slideshows) only.
+export const PROFILE_MEDIA_TYPE_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'video', label: 'Videos' },
+  { value: 'slideshow', label: 'Photos' },
+];
 
 function FilterIcon() {
   return (
@@ -32,6 +40,7 @@ export default function ArchiveFilters({
   setFiltersOpen,
   selectedType,
   setSelectedType,
+  mediaTypes = ALL_MEDIA_TYPE_OPTIONS,
   selectedChannels,
   toggleChannel,
   channels,
@@ -107,9 +116,9 @@ export default function ArchiveFilters({
 
       <div className="archive-quickbar">
         <div role="group" className="segmented-control media-type-filter" aria-label="Media type">
-          {MEDIA_TYPES.map((type) => (
-            <button key={type ? type[0].toUpperCase() + type.slice(1) : 'All'} type="button" className={selectedType === type ? 'active' : ''} onClick={() => setSelectedType(type)} aria-pressed={selectedType === type}>
-              {type ? type[0].toUpperCase() + type.slice(1) : 'All'}
+          {mediaTypes.map(({ value, label }) => (
+            <button key={value || 'all'} type="button" className={selectedType === value ? 'active' : ''} onClick={() => setSelectedType(value)} aria-pressed={selectedType === value}>
+              {label}
             </button>
           ))}
         </div>

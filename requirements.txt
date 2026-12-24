@@ -1,0 +1,5 @@
+ffmpeg
+yt-dlp
+gallery-dl
+curl_cffi
+uv

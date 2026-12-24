@@ -121,3 +121,111 @@ export const countChannelPosts = (dbGet, channelId) =>
   dbGet('SELECT COUNT(*) as count FROM posts WHERE channel_id = ?', [
     channelId,
   ]).then((row) => (row ? row.count : 0));
+
+/**
+ * List every monitored profile source ('profile' or 'likes') for all channels.
+ * @param {Function} dbAll
+ * @returns {Promise<Array>}
+ */
+export const listChannelSources = (dbAll) =>
+  dbAll('SELECT * FROM channel_sources ORDER BY channel_id ASC, source ASC');
+
+/**
+ * Count archived posts per channel and source (joins posts so stale links are ignored).
+ * @param {Function} dbAll
+ * @returns {Promise<Array<{channel_id: string, source: string, count: number}>>}
+ */
+export const listChannelSourceCounts = (dbAll) =>
+  dbAll(`
+    SELECT ps.channel_id, ps.source, COUNT(*) AS count
+    FROM post_sources ps
+    JOIN posts p ON p.id = ps.post_id
+    GROUP BY ps.channel_id, ps.source
+  `);
+
+/**
+ * Insert or update one profile source. Re-adding a source overwrites its URL and monitoring flag.
+ * @param {Function} dbRun
+ * @param {{channel_id: string, source: string, url: string, created_at: string, is_monitored?: number}} row
+ * @returns {Promise<void>}
+ */
+export const upsertChannelSource = (dbRun, row) =>
+  dbRun(
+    `INSERT INTO channel_sources (channel_id, source, url, is_monitored, created_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (channel_id, source) DO UPDATE SET url = excluded.url, is_monitored = excluded.is_monitored`,
+    [row.channel_id, row.source, row.url, row.is_monitored ?? 1, row.created_at],
+  );
+
+/**
+ * Set monitoring for one source, or for all sources of a channel when source is null.
+ * @param {Function} dbRun
+ * @param {string} channelId
+ * @param {number} isMonitored
+ * @param {string|null} [source=null]
+ * @returns {Promise<void>}
+ */
+export const setChannelSourcesMonitored = (dbRun, channelId, isMonitored, source = null) =>
+  dbRun(
+    'UPDATE channel_sources SET is_monitored = ? WHERE channel_id = ? AND (? IS NULL OR source = ?)',
+    [isMonitored, channelId, source, source],
+  );
+
+/**
+ * Record that a profile source was just scanned.
+ * @param {Function} dbRun
+ * @param {string} channelId
+ * @param {string} source
+ * @returns {Promise<void>}
+ */
+export const updateChannelSourceLastChecked = (dbRun, channelId, source) =>
+  dbRun('UPDATE channel_sources SET last_checked_at = ? WHERE channel_id = ? AND source = ?', [
+    new Date().toISOString(),
+    channelId,
+    source,
+  ]);
+
+/**
+ * Get every monitored profile source.
+ * @param {Function} dbAll
+ * @returns {Promise<Array>}
+ */
+export const getMonitoredChannelSources = (dbAll) =>
+  dbAll('SELECT * FROM channel_sources WHERE is_monitored = 1 ORDER BY channel_id ASC, source ASC');
+
+/**
+ * Get the URLs of every monitored profile source (written to channels.txt).
+ * @param {Function} dbAll
+ * @returns {Promise<Array<{url: string}>>}
+ */
+export const getMonitoredSourceUrls = (dbAll) =>
+  dbAll('SELECT url FROM channel_sources WHERE is_monitored = 1 ORDER BY url ASC');
+
+/**
+ * Keep channels.is_monitored in step with its sources: 1 while any source is monitored.
+ * @param {Function} dbRun
+ * @param {string} channelId
+ * @returns {Promise<void>}
+ */
+export const refreshChannelMonitored = (dbRun, channelId) =>
+  dbRun(
+    `UPDATE channels
+     SET is_monitored = CASE
+       WHEN EXISTS (SELECT 1 FROM channel_sources WHERE channel_id = channels.id AND is_monitored = 1) THEN 1
+       ELSE 0
+     END
+     WHERE id = ?`,
+    [channelId],
+  );
+
+/**
+ * Link a post to a monitored profile source. Idempotent.
+ * @param {Function} dbRun
+ * @param {{postId: string, channelId: string, source: string}} link
+ * @returns {Promise<void>}
+ */
+export const linkPostSource = (dbRun, { postId, channelId, source }) =>
+  dbRun(
+    'INSERT OR IGNORE INTO post_sources (post_id, channel_id, source) VALUES (?, ?, ?)',
+    [postId, channelId, source],
+  );

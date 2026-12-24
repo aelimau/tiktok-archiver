@@ -42,6 +42,32 @@ export const parseId = (value, name = 'id') => {
   return parsed;
 };
 
+export const ARCHIVE_SOURCES = ['profile', 'likes'];
+
+// Monitored profile sources. Defaults to profile-only when the field is omitted.
+export const parseSourcesBody = (value) => {
+  if (value === undefined) return ['profile'];
+  if (!Array.isArray(value)) {
+    throw new ApiError(400, 'INVALID_BODY', 'sources must be a list');
+  }
+  const sources = [...new Set(value.map((item) => String(item).trim()))];
+  if (sources.length === 0) {
+    throw new ApiError(400, 'INVALID_BODY', 'Select at least one source: profile or likes');
+  }
+  if (sources.some((source) => !ARCHIVE_SOURCES.includes(source))) {
+    throw new ApiError(400, 'INVALID_BODY', 'sources must be profile or likes');
+  }
+  return sources;
+};
+
+export const parseSourceParam = (value) => {
+  const source = String(value || '').trim();
+  if (!ARCHIVE_SOURCES.includes(source)) {
+    throw new ApiError(400, 'INVALID_SOURCE', 'source must be profile or likes');
+  }
+  return source;
+};
+
 export const parsePostsQuery = (query) => {
   const page = Number.parseInt(query.page || '1', 10);
   const limit = Number.parseInt(query.limit || '24', 10);
@@ -66,6 +92,11 @@ export const parsePostsQuery = (query) => {
 
   const direction = String(query.direction || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
 
+  const source = String(query.source || '').trim();
+  if (source && !ARCHIVE_SOURCES.includes(source)) {
+    throw new ApiError(400, 'INVALID_QUERY', 'source is not supported');
+  }
+
   return {
     page,
     limit,
@@ -75,6 +106,7 @@ export const parsePostsQuery = (query) => {
       .map((value) => value.trim())
       .filter(Boolean),
     type,
+    source,
     search: String(query.search || '').trim(),
     sort,
     direction,

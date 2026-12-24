@@ -1,6 +1,7 @@
 import { logger } from './logger.js';
 import { ApiError } from './validation.js';
-import { requireTikTokUsername } from './identity.js';
+import { profileSourceFromUrl, requireTikTokUsername } from './identity.js';
+import { linkPostSource } from './repositories/channel-repository.js';
 import * as jobs from './repositories/job-repository.js';
 import { getPostById } from './repositories/post-repository.js';
 
@@ -152,17 +153,18 @@ export const createDownloadQueue = ({ database, acquisition }) => {
   const clearCompleted = () => jobs.clearCompletedJobs(run);
 
   const processChannel = async (job) => {
+    const source = job.source || profileSourceFromUrl(job.url);
+    const owner = job.channel_id || requireTikTokUsername(job.url);
     await jobs.updateJobStatus(
       run,
       job.id,
       10,
       'downloading',
-      'Scanning profile for posts...',
+      `Scanning ${source} for posts...`,
     );
     const entries = await acquisition.scanProfile(job.url, {
       onProcess: (proc) => activeProcesses.set(job.id, proc),
     });
-    const username = requireTikTokUsername(job.url);
     await jobs.updateJobStatus(
       run,
       job.id,
@@ -174,12 +176,20 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     let newPostsCount = 0;
     for (const entry of entries) {
       if (!entry.id) continue;
-      const postExists = await getPostById(get, entry.id);
+      const postId = String(entry.id);
+      // Every entry is linked to this profile source, whether it is already
+      // archived, already queued, or queued by this scan.
+      await linkPostSource(run, { postId, channelId: owner, source });
+      const postExists = await getPostById(get, postId);
       if (postExists) continue;
       const postUrl =
         entry.url ||
-        `https://www.tiktok.com/@${username.replace(/^@/, '')}/video/${entry.id}`;
-      const queued = await jobs.enqueueJob(run, get, postUrl, 'post');
+        `https://www.tiktok.com/${owner}/video/${entry.id}`;
+      const queued = await jobs.enqueueJob(run, get, postUrl, 'post', {
+        channelId: owner,
+        source,
+        mediaKind: entry.media_kind || null,
+      });
       if (queued.created || queued.requeued) newPostsCount += 1;
     }
 
@@ -199,7 +209,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       job.type === 'gallery-dl'
         ? acquisition.downloadGallery
         : acquisition.downloadPost;
-    await download(
+    const post = await download(
       job.url,
       (progress, statusText) =>
         jobs.updateJobStatus(
@@ -209,14 +219,27 @@ export const createDownloadQueue = ({ database, acquisition }) => {
           'downloading',
           statusText,
         ),
-      { onProcess: (proc) => activeProcesses.set(job.id, proc) },
+      {
+        onProcess: (proc) => activeProcesses.set(job.id, proc),
+        owner: job.channel_id || undefined,
+        source: job.source || undefined,
+        mediaKind: job.media_kind || undefined,
+      },
     );
+    // Record which profile source shows this post. Manual downloads belong to
+    // the post's own profile, which is also where their files are stored.
+    if (post?.id) {
+      await linkPostSource(run, {
+        postId: post.id,
+        channelId: job.channel_id || post.channel_id,
+        source: job.source || 'profile',
+      });
+    }
     const latest = await jobs.getJobById(get, job.id);
     if (latest?.status !== 'cancelled') {
       await jobs.updateJobStatus(run, job.id, 100, 'completed');
     }
   };
-
   const processJob = async (job) => {
     if (job.type === 'channel') return processChannel(job);
     if (job.type === 'post' || job.type === 'gallery-dl') {

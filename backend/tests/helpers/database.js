@@ -56,6 +56,25 @@ export const createCatalogSchema = async (database) => {
       metadata_json TEXT
     )
   `);
+  await database.run(`
+    CREATE TABLE channel_sources (
+      channel_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      url TEXT NOT NULL,
+      is_monitored INTEGER DEFAULT 1,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (channel_id, source)
+    )
+  `);
+  await database.run(`
+    CREATE TABLE post_sources (
+      post_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      PRIMARY KEY (post_id, channel_id, source)
+    )
+  `);
 };
 
 export const createQueueSchema = async (database) => {
@@ -75,7 +94,10 @@ export const createQueueSchema = async (database) => {
       max_attempts INTEGER DEFAULT 3,
       next_attempt_at TEXT,
       last_error_class TEXT,
-      cancelled_at TEXT
+      cancelled_at TEXT,
+      channel_id TEXT,
+      source TEXT,
+      media_kind TEXT
     )
   `);
   await database.run(`

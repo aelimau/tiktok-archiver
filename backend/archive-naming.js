@@ -1,11 +1,43 @@
 import { safeSegment } from './utils/path-utils.js';
 
+const ARCHIVE_SOURCES = new Set(['profile', 'likes']);
+
 export const createProfileArchiveDirectory = (creator) => {
   const directory = safeSegment(String(creator || '').trim().replace(/^@/, ''));
   if (directory === '.' || directory === '..') {
     throw new Error('Invalid profile archive directory');
   }
   return directory;
+};
+
+/**
+ * Destination folder for one post, relative to the downloads directory.
+ *
+ *   <owner>/<source>/videos                              video posts (flat)
+ *   <owner>/<source>/photos/@<creator>/<postFolder>      slideshow posts
+ *
+ * `owner` is the monitored profile the post is archived under. `creator` is the
+ * post's author; slideshows are grouped by creator. `source` is 'profile' or 'likes'.
+ */
+export const createArchiveDirectory = ({
+  owner,
+  source,
+  mediaKind = 'video',
+  creator,
+  postFolder,
+}) => {
+  const sourceDir = source || 'profile';
+  if (!ARCHIVE_SOURCES.has(sourceDir)) {
+    throw new Error(`Unsupported archive source: ${sourceDir}`);
+  }
+  const ownerDir = createProfileArchiveDirectory(owner);
+  if (mediaKind !== 'slideshow') {
+    return [ownerDir, sourceDir, 'videos'].join('/');
+  }
+  const creatorDir = `@${createProfileArchiveDirectory(creator || owner)}`;
+  const parts = [ownerDir, sourceDir, 'photos', creatorDir];
+  if (postFolder) parts.push(safeSegment(postFolder));
+  return parts.join('/');
 };
 
 const safePart = (value) => String(value || '')

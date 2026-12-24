@@ -20,7 +20,15 @@ const buildWhere = (filters) => {
   let where = 'WHERE 1=1';
   const params = [];
 
-  if (filters.channelIds?.length) {
+  if (filters.source) {
+    // A profile source view lists the posts linked to that profile and source.
+    // Without a channel, every post linked to the source is included.
+    const channelClause = filters.channelIds?.length
+      ? ` AND channel_id IN (${filters.channelIds.map(() => '?').join(',')})`
+      : '';
+    where += ` AND id IN (SELECT post_id FROM post_sources WHERE source = ?${channelClause})`;
+    params.push(filters.source, ...(filters.channelIds || []));
+  } else if (filters.channelIds?.length) {
     where += ` AND channel_id IN (${filters.channelIds.map(() => '?').join(',')})`;
     params.push(...filters.channelIds);
   }

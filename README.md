@@ -40,9 +40,10 @@ TikTok Archiver is a self-hosted media archive for TikTok profiles, individual v
 |-- downloads/          # Archived media, ignored by git
 |-- Dockerfile
 |-- docker-compose.yml
-|-- CONTEXT.md          # Domain language
-|-- ARCHITECTURE.md     # Current module design and test surfaces
-`-- docs/adr/           # Durable architecture decisions
+`-- docs/               # Documentation
+    |-- API.md              # API Overview
+    |-- CONTEXT.md          # Domain language
+    `-- ARCHITECTURE.md     # Current module design and test surfaces
 ```
 
 ## Runtime Requirements

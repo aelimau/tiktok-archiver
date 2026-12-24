@@ -6,7 +6,11 @@ import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { fileURLToPath } from 'url';
 import { archiveCatalog } from './archive-runtime.js';
-import { createProfileArchiveDirectory, createVideoArchiveBase } from './archive-naming.js';
+import {
+  createArchiveDirectory,
+  createProfileArchiveDirectory,
+  createVideoArchiveBase,
+} from './archive-naming.js';
 import {
   isTikTokUrl,
   requireTikTokUsername,
@@ -27,6 +31,7 @@ import {
 } from './utils/media-files.js';
 import { toWebPath, safeSegment } from './utils/path-utils.js';
 import { buildBrowserVideoArgs } from './yt-dlp-options.js';
+import { downloadMusicaldownMedia } from './musicaldown.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,6 +39,8 @@ const DOWNLOADS_DIR =
   process.env.DOWNLOADS_DIR || path.join(__dirname, '../downloads');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '../data');
 const COOKIES_PATH = path.join(DATA_DIR, 'cookies.txt');
+// yt-dlp plugin folder: holds the liked-videos extractor used by profile scans.
+const YT_DLP_PLUGIN_DIR = path.join(__dirname, 'yt-dlp-plugins');
 const VSCO_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:139.0) Gecko/20100101 Firefox/139.0';
 const VSCO_REQUEST_HEADERS = {
@@ -591,6 +598,7 @@ const getMetadata = (url, options = {}) => {
       stderr += data.toString();
     });
 
+    proc.on('error', (error) => reject(error));
     proc.on('close', (code) => {
       if (code !== 0) {
         reject(
@@ -612,7 +620,13 @@ const getMetadata = (url, options = {}) => {
 // Fetch all video entries in a profile (flat-playlist scan)
 export const scanProfile = (profileUrl, options = {}) => {
   return new Promise((resolve, reject) => {
-    const args = ['--flat-playlist', '--dump-json', '--no-warnings'];
+    const args = [
+      '--plugin-dirs',
+      YT_DLP_PLUGIN_DIR,
+      '--flat-playlist',
+      '--dump-json',
+      '--no-warnings',
+    ];
     if (hasCookies()) args.push('--cookies', COOKIES_PATH);
     args.push(profileUrl);
 
@@ -628,6 +642,7 @@ export const scanProfile = (profileUrl, options = {}) => {
       stderr += data.toString();
     });
 
+    proc.on('error', (error) => reject(error));
     proc.on('close', (code) => {
       if (code !== 0) {
         reject(
@@ -692,12 +707,27 @@ export const downloadWithGalleryDl = async (
     context.title || context.metadata?.title || `${getHostname(url)} media`;
   const description =
     context.description || context.metadata?.description || title;
-  const sourceDir = createProfileArchiveDirectory(channelId);
   const postPrefix = safeSegment(`${channelId}_${postId}`);
-  const itemDirName = channelId.startsWith('@')
-    ? postPrefix
-    : safeSegment(postId);
-  const itemDir = path.join(DOWNLOADS_DIR, sourceDir, itemDirName);
+  const isSlideshow = context.preferredType === 'slideshow';
+  let itemDir;
+  if (!channelId.startsWith('@')) {
+    itemDir = path.join(DOWNLOADS_DIR, createProfileArchiveDirectory(channelId), safeSegment(postId));
+  } else if (isSlideshow) {
+    itemDir = path.join(DOWNLOADS_DIR, createArchiveDirectory({
+      owner: context.owner || channelId,
+      source: context.source,
+      mediaKind: 'slideshow',
+      creator: channelId,
+      postFolder: postPrefix,
+    }));
+  } else {
+    // Video media from gallery-dl keeps its own subfolder so the flat videos
+    // folder never picks up another post's files.
+    itemDir = path.join(
+      videoDirectoryFor({ channelId, owner: context.owner, source: context.source }),
+      postPrefix,
+    );
+  }
 
   fs.mkdirSync(itemDir, { recursive: true });
   onProgress(
@@ -706,7 +736,7 @@ export const downloadWithGalleryDl = async (
   );
 
   const filenameFormat =
-    context.preferredType === 'slideshow' && channelId.startsWith('@')
+    isSlideshow && channelId.startsWith('@')
       ? `${postPrefix}_image_{num}.{extension}`
       : context.filenameFormat || GALLERY_DL_DEFAULT_FILENAME;
   const galleryArgs = [
@@ -730,6 +760,11 @@ export const downloadWithGalleryDl = async (
       '-o',
       `extractor.vsco.headers.Referer=https://vsco.co/${getVscoUser(url) || ''}`,
     );
+  }
+  // Photo posts come with a background music track (MP3). Skip audio so only
+  // the images are saved.
+  if (isSlideshow && isTikTokUrl(url)) {
+    galleryArgs.push('--filter', "extension not in ('mp3', 'm4a', 'aac', 'ogg', 'wav')");
   }
   if (hasCookies()) {
     galleryArgs.push('--cookies', COOKIES_PATH);
@@ -845,13 +880,20 @@ export const downloadWithGalleryDl = async (
   return postData;
 };
 
-const downloadWithYtDlp = async (url, metadata, onProgress, options) => {
+// Folder for video downloads. TikTok creators use the owner/source layout; other
+// sites keep the creator-named folder they always had.
+const videoDirectoryFor = ({ channelId, owner, source }) =>
+  channelId.startsWith('@')
+    ? path.join(DOWNLOADS_DIR, createArchiveDirectory({ owner: owner || channelId, source, mediaKind: 'video' }))
+    : path.join(DOWNLOADS_DIR, createProfileArchiveDirectory(channelId));
+
+const downloadWithYtDlp = async (url, metadata, onProgress, options, context = {}) => {
   const postId = createPostId(url, metadata);
   const channelId = sourceIdFromUrl(url, metadata);
   const uploadDate = uploadDateFromMetadata(metadata);
   const title = metadata.title || `${getHostname(url)} media`;
   const description = metadata.description || title;
-  const channelDir = path.join(DOWNLOADS_DIR, createProfileArchiveDirectory(channelId));
+  const channelDir = videoDirectoryFor({ channelId, owner: context.owner, source: context.source });
   const outputBase = createVideoArchiveBase({
     creator: channelId,
     uploadDate,
@@ -950,7 +992,121 @@ const downloadWithYtDlp = async (url, metadata, onProgress, options) => {
   return postData;
 };
 
-// Main download handler for a specific URL
+// Minimal metadata from a TikTok video/photo URL, for when yt-dlp cannot read it.
+const metadataFromTikTokUrl = (url) => {
+  const match = url.match(/\/(?:video|photo)\/(\d+)/);
+  return match ? { id: match[1], webpage_url: url } : null;
+};
+
+// TikTok download via musicaldown.com (videos and photo posts).
+// Metadata still comes from yt-dlp; musicaldown only supplies the media files.
+const downloadWithMusicaldown = async (url, metadata, onProgress, context = {}) => {
+  const postId = createPostId(url, metadata);
+  const channelId = sourceIdFromUrl(url, metadata);
+  const uploadDate = uploadDateFromMetadata(metadata);
+  const title = metadata.title || `${getHostname(url)} media`;
+  const description = metadata.description || title;
+  const owner = context.owner || channelId;
+  const source = context.source || 'profile';
+  const postPrefix = safeSegment(`${channelId}_${postId}`);
+  const videoDir = path.join(DOWNLOADS_DIR, createArchiveDirectory({ owner, source, mediaKind: 'video' }));
+  const photoDir = path.join(DOWNLOADS_DIR, createArchiveDirectory({
+    owner,
+    source,
+    mediaKind: 'slideshow',
+    creator: channelId,
+    postFolder: postPrefix,
+  }));
+  const outputBase = createVideoArchiveBase({
+    creator: channelId,
+    uploadDate,
+    postId,
+  });
+
+  onProgress(20, 'Downloading media with musicaldown...');
+  // musicaldown decides video vs photo from the page itself, since TikTok
+  // sometimes serves photo posts under /video/ URLs.
+  const result = await downloadMusicaldownMedia(url, {
+    videoDir,
+    photoDir,
+    outputBase,
+    username: channelId.replace(/^@/, ''),
+    postId,
+    quality: 'hd',
+    preferPhotos: context.mediaKind === 'slideshow',
+  });
+  const files = result.files;
+  const isPhoto = result.type === 'photo';
+  const outputDir = isPhoto ? photoDir : videoDir;
+
+  onProgress(80, 'Preserving file dates...');
+  setMediaDates(files, uploadDate);
+  const type = inferTypeFromFiles(files, isPhoto ? 'slideshow' : '');
+  const primaryFile = files.find(isVideoFile) || files.find(isImageFile);
+  const firstImage = files.find(isImageFile);
+  let thumbnailPath = firstImage ? toWebPath(DOWNLOADS_DIR, firstImage) : '';
+  if (!firstImage && primaryFile && isVideoFile(primaryFile)) {
+    try {
+      thumbnailPath = await createVideoThumbnail(primaryFile, DOWNLOADS_DIR);
+    } catch (error) {
+      logger.warn('video thumbnail generation failed during musicaldown download', {
+        post_id: postId,
+        error,
+      });
+    }
+  }
+
+  const postData = buildPostData({
+    id: postId,
+    channelId,
+    type,
+    title,
+    description,
+    url,
+    uploadDate,
+    filePath: files.length === 1 ? toWebPath(DOWNLOADS_DIR, files[0]) : toWebPath(DOWNLOADS_DIR, outputDir),
+    thumbnailPath,
+    metadata: {
+      ...metadata,
+      downloader: 'musicaldown',
+      musicaldown_quality: result.quality,
+      media_files: files.map((f) => toWebPath(DOWNLOADS_DIR, f)),
+    },
+  });
+
+  onProgress(90, 'Saving media metadata to database...');
+  await savePost(postData);
+
+  logger.info('musicaldown downloader completed', {
+    post_id: postId,
+    channel_id: channelId,
+    files: files.length,
+  });
+  onProgress(100, 'Success');
+  return postData;
+};
+
+const isSlideshowMetadata = (metadata = {}) =>
+  metadata.vcodec === 'none' && (!metadata.formats || metadata.formats.length <= 1);
+
+/**
+ * Decide video vs slideshow before any download.
+ * A /photo/ URL is always a slideshow. Otherwise an explicit hint from the scan
+ * wins (the likes plugin reads the raw `imagePost` key), then yt-dlp metadata.
+ */
+export const resolveMediaKind = (url, metadata = {}, hint) => {
+  if (/\/photo\//i.test(url) || String(metadata.webpage_url || '').includes('/photo/')) {
+    return 'slideshow';
+  }
+  if (hint === 'slideshow' || hint === 'video') return hint;
+  return isSlideshowMetadata(metadata) ? 'slideshow' : 'video';
+};
+
+// Main download handler for a specific URL.
+//
+// options.owner, options.source and options.mediaKind come from the queue job:
+// the monitored profile the post is archived under, 'profile' or 'likes', and the
+// media kind detected during the scan. Without them the post's author owns it.
 export const downloadPost = async (
   url,
   onProgress = () => {},
@@ -971,18 +1127,51 @@ export const downloadPost = async (
     return downloadWithGalleryDl(url, onProgress, options);
   }
 
+  const sourceContext = { owner: options.owner, source: options.source };
+
   onProgress(5, 'Fetching media metadata with yt-dlp...');
   let metadata;
   try {
     metadata = await getMetadata(url, options);
   } catch (error) {
-    logger.warn('yt-dlp metadata failed; falling back to gallery-dl', {
+    logger.warn('yt-dlp metadata failed; trying musicaldown before gallery-dl', {
       url,
       error,
     });
+    // yt-dlp does not support TikTok /photo/ URLs, so metadata can fail for
+    // photo posts. Rebuild the minimal metadata from the URL and try musicaldown.
+    const urlMetadata = isTikTokUrl(url) ? metadataFromTikTokUrl(url) : null;
+    let mediaKind = 'video';
+    if (urlMetadata) {
+      mediaKind = resolveMediaKind(url, urlMetadata, options.mediaKind);
+      const duplicate = await archiveCatalog.findById(urlMetadata.id);
+      if (duplicate) {
+        logger.info('downloader skipped duplicate media item', { post_id: urlMetadata.id });
+        onProgress(100, 'Duplicate skipped.');
+        return duplicate;
+      }
+      try {
+        return await downloadWithMusicaldown(url, urlMetadata, onProgress, {
+          ...sourceContext,
+          mediaKind,
+        });
+      } catch (musicaldownError) {
+        logger.warn('musicaldown download failed; falling back to gallery-dl', {
+          url,
+          error: musicaldownError,
+        });
+      }
+    }
     onProgress(15, 'yt-dlp could not extract this URL. Trying gallery-dl...');
     return downloadWithGalleryDl(url, onProgress, options, {
+      ...sourceContext,
       ytDlpError: error.message,
+      ...(urlMetadata
+        ? {
+            metadata: urlMetadata,
+            preferredType: mediaKind === 'slideshow' ? 'slideshow' : undefined,
+          }
+        : {}),
     });
   }
 
@@ -994,13 +1183,30 @@ export const downloadPost = async (
     return duplicate;
   }
 
-  const isSlideshow =
-    (metadata.webpage_url && metadata.webpage_url.includes('/photo/')) ||
-    (metadata.vcodec === 'none' &&
-      (!metadata.formats || metadata.formats.length <= 1));
+  const mediaKind = resolveMediaKind(url, metadata, options.mediaKind);
+  const context = { ...sourceContext, mediaKind };
 
-  if (isSlideshow) {
+  if (isTikTokUrl(url)) {
+    try {
+      return await downloadWithMusicaldown(url, metadata, onProgress, context);
+    } catch (error) {
+      logger.warn('musicaldown download failed', {
+        url,
+        mediaKind,
+        error,
+      });
+      if (mediaKind !== 'slideshow') {
+        onProgress(20, 'musicaldown could not download this post. Trying yt-dlp...');
+      }
+    }
+  }
+
+  // Slideshows never reach the yt-dlp video download below. gallery-dl fetches
+  // the images, and if that fails too the job fails with the error in its log.
+  if (mediaKind === 'slideshow') {
+    onProgress(20, 'Downloading slideshow images with gallery-dl...');
     return downloadWithGalleryDl(url, onProgress, options, {
+      ...sourceContext,
       metadata,
       postId,
       channelId: sourceIdFromUrl(url, metadata),
@@ -1013,15 +1219,15 @@ export const downloadPost = async (
   }
 
   try {
-    return await downloadWithYtDlp(url, metadata, onProgress, options);
+    return await downloadWithYtDlp(url, metadata, onProgress, options, context);
   } catch (error) {
-    if (isTikTokUrl(url)) throw error;
     logger.warn('yt-dlp download failed; falling back to gallery-dl', {
       url,
       error,
     });
     onProgress(20, 'yt-dlp download failed. Trying gallery-dl...');
     return downloadWithGalleryDl(url, onProgress, options, {
+      ...sourceContext,
       metadata,
       postId,
       channelId: sourceIdFromUrl(url, metadata),
