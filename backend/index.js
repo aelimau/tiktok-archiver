@@ -26,6 +26,8 @@ import { createProviderRoutes } from './routes/provider-routes.js';
 import { createQueueRoutes } from './routes/queue-routes.js';
 import { createSystemRoutes } from './routes/system-routes.js';
 import { createArchiveRoutes } from './routes/archive-routes.js';
+import { createUserRoutes } from './routes/user-routes.js';
+import { createUserDirectory } from './users.js';
 import { database, initDb } from './database.js';
 import { archiveCatalog } from './archive-runtime.js';
 
@@ -71,7 +73,11 @@ const monitoredProfiles = createMonitoredProfiles({
 // Mount route modules
 app.use(
   '/api/channels',
-  createChannelRoutes(express.Router(), monitoredProfiles, downloadQueue, defaultProviders),
+  createChannelRoutes(express.Router(), monitoredProfiles, downloadQueue),
+);
+app.use(
+  '/api/users',
+  createUserRoutes(express.Router(), createUserDirectory({ database })),
 );
 app.use(
   '/api/posts',

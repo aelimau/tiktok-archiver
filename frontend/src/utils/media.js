@@ -24,7 +24,7 @@ export const fallbackThumb = (type) => {
 
 export const displaySource = (channelId) => channelId?.startsWith('@') ? channelId : channelId || 'unknown source';
 
-export const profileArchiveHref = (channelId) => `#channels?profile=${encodeURIComponent(channelId)}`;
+export const profileArchiveHref = (channelId) => `#users?user=${encodeURIComponent(channelId)}`;
 
 export const avatarText = (channelId) => displaySource(channelId).replace(/^@/, '').slice(0, 2).toUpperCase();
 

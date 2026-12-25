@@ -51,6 +51,7 @@
  * @property {string|null} last_error_class
  * @property {string|null} cancelled_at
  * @property {string|null} download_policy - JSON provider policy, null for defaults
+ * @property {string|null} provider - monitored source provider (auto, musicaldown, yt-dlp, gallery-dl), null for a manual download
  */
 
 /**

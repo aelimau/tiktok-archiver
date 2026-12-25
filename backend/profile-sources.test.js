@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createArchiveDirectory } from './archive-naming.js';
 import { detectUrlType, normalizeProfileUrl, profileSourceFromUrl } from './identity.js';
 import { resolveMediaKind } from './media-kind.js';
-import { parsePostsQuery, parseSourceParam, parseSourcesBody } from './validation.js';
+import { parsePostsQuery, parseProviderBody, parseSourceParam, parseSourcesBody } from './validation.js';
 
 test('liked URLs keep their /liked suffix and map to the likes source', () => {
   assert.equal(
@@ -28,40 +28,26 @@ test('detectUrlType classifies profile and liked URLs as channels and video URLs
   assert.equal(detectUrlType('https://www.tiktok.com/@jana_void/video/123').type, 'post');
 });
 
-test('archive directories separate profile and likes, with slideshows grouped by creator', () => {
+test('archive directories are per author: videos flat, slideshows in their post folder', () => {
+  assert.equal(createArchiveDirectory({ creator: '@jana_void', mediaKind: 'video' }), 'jana_void/videos');
   assert.equal(
-    createArchiveDirectory({ owner: '@jana_void', source: 'profile', mediaKind: 'video' }),
-    'jana_void/profile/videos',
-  );
-  assert.equal(
-    createArchiveDirectory({ owner: '@jana_void', source: 'likes', mediaKind: 'video', creator: '@galtsevaxx' }),
-    'jana_void/likes/videos',
+    createArchiveDirectory({ creator: '@galtsevaxx', mediaKind: 'video' }),
+    'galtsevaxx/videos',
   );
   assert.equal(
     createArchiveDirectory({
-      owner: '@jana_void',
-      source: 'profile',
-      mediaKind: 'slideshow',
       creator: '@jana_void',
+      mediaKind: 'slideshow',
       postFolder: 'jana_void_123',
     }),
-    'jana_void/profile/photos/@jana_void/jana_void_123',
+    'jana_void/photos/jana_void_123',
   );
   assert.equal(
-    createArchiveDirectory({
-      owner: '@jana_void',
-      source: 'likes',
-      mediaKind: 'slideshow',
-      creator: '@meli_15304',
-      postFolder: 'meli_15304_7686',
-    }),
-    'jana_void/likes/photos/@meli_15304/meli_15304_7686',
+    createArchiveDirectory({ creator: '@meli_15304', mediaKind: 'slideshow', postFolder: 'meli_15304_7686' }),
+    'meli_15304/photos/meli_15304_7686',
   );
-  assert.equal(createArchiveDirectory({ owner: '@alice', mediaKind: 'video' }), 'alice/profile/videos');
-  assert.throws(
-    () => createArchiveDirectory({ owner: '@alice', source: 'reposts' }),
-    /Unsupported archive source/,
-  );
+  assert.equal(createArchiveDirectory({ creator: '@alice' }), 'alice/videos');
+  assert.throws(() => createArchiveDirectory({ mediaKind: 'video' }), /requires a creator/);
 });
 
 test('slideshows are never routed as video', () => {
@@ -87,6 +73,13 @@ test('sources default to profile and reject empty or unknown lists', () => {
   assert.throws(() => parseSourcesBody('likes'), /must be a list/);
   assert.equal(parseSourceParam('likes'), 'likes');
   assert.throws(() => parseSourceParam('favorites'), /profile or likes/);
+});
+
+test('a source provider is optional and must be one of the four provider choices', () => {
+  assert.equal(parseProviderBody(undefined), undefined);
+  assert.equal(parseProviderBody(' yt-dlp '), 'yt-dlp');
+  assert.equal(parseProviderBody('auto'), 'auto');
+  assert.throws(() => parseProviderBody('ytdlp'), /provider must be one of auto, musicaldown, yt-dlp, gallery-dl/);
 });
 
 test('posts query accepts a source filter and rejects unknown sources', () => {

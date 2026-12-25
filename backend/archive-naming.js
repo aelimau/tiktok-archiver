@@ -1,7 +1,5 @@
 import { safeSegment } from './utils/path-utils.js';
 
-const ARCHIVE_SOURCES = new Set(['profile', 'likes']);
-
 export const createProfileArchiveDirectory = (creator) => {
   const directory = safeSegment(String(creator || '').trim().replace(/^@/, ''));
   if (directory === '.' || directory === '..') {
@@ -11,31 +9,21 @@ export const createProfileArchiveDirectory = (creator) => {
 };
 
 /**
- * Destination folder for one post, relative to the downloads directory.
+ * Destination folder for one post, relative to the downloads directory. Files are
+ * grouped by their author, whichever monitored profile or likes list found them.
  *
- *   <owner>/<source>/videos                              video posts (flat)
- *   <owner>/<source>/photos/@<creator>/<postFolder>      slideshow posts
- *
- * `owner` is the monitored profile the post is archived under. `creator` is the
- * post's author; slideshows are grouped by creator. `source` is 'profile' or 'likes'.
+ *   <author>/videos                      video posts (flat)
+ *   <author>/photos/<postFolder>         slideshow posts
  */
-export const createArchiveDirectory = ({
-  owner,
-  source,
-  mediaKind = 'video',
-  creator,
-  postFolder,
-}) => {
-  const sourceDir = source || 'profile';
-  if (!ARCHIVE_SOURCES.has(sourceDir)) {
-    throw new Error(`Unsupported archive source: ${sourceDir}`);
+export const createArchiveDirectory = ({ creator, mediaKind = 'video', postFolder }) => {
+  if (!String(creator || '').trim()) {
+    throw new Error('Archive directory requires a creator');
   }
-  const ownerDir = createProfileArchiveDirectory(owner);
+  const authorDir = createProfileArchiveDirectory(creator);
   if (mediaKind !== 'slideshow') {
-    return [ownerDir, sourceDir, 'videos'].join('/');
+    return [authorDir, 'videos'].join('/');
   }
-  const creatorDir = `@${createProfileArchiveDirectory(creator || owner)}`;
-  const parts = [ownerDir, sourceDir, 'photos', creatorDir];
+  const parts = [authorDir, 'photos'];
   if (postFolder) parts.push(safeSegment(postFolder));
   return parts.join('/');
 };

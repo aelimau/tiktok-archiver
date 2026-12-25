@@ -134,6 +134,7 @@ export const updateJobStatus = async (
  * @param {string} [options.source] - 'profile' or 'likes'
  * @param {string} [options.mediaKind] - 'video' or 'slideshow', detected during the scan
  * @param {string|null} [options.downloadPolicy] - serialized provider policy
+ * @param {string|null} [options.provider] - monitored source provider: auto, musicaldown, yt-dlp or gallery-dl
  * @returns {Promise<Object>} Job result with id, url, type, status
  */
 export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
@@ -144,11 +145,12 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
     options.channelId || null,
     options.source || null,
     options.mediaKind || null,
+    options.provider || null,
   ];
   const downloadPolicy = options.downloadPolicy || null;
   try {
     const result = await dbRun(
-      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind, download_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind, provider, download_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [url, type, 'pending', time, options.maxAttempts || 3, ...context, downloadPolicy],
     );
     return {
@@ -172,7 +174,8 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
                created_at = ?, started_at = NULL, completed_at = NULL, attempt_count = 0,
                next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
                channel_id = COALESCE(?, channel_id), source = COALESCE(?, source),
-               media_kind = COALESCE(?, media_kind), download_policy = COALESCE(?, download_policy)
+               media_kind = COALESCE(?, media_kind), provider = COALESCE(?, provider),
+               download_policy = COALESCE(?, download_policy)
            WHERE id = ?`,
           [type, time, ...context, downloadPolicy, existingJob.id],
         );

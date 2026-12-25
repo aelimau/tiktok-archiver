@@ -6,6 +6,7 @@ import { logger } from './logger.js';
 import { extractUsername } from './identity.js';
 import { migrateNumericProfilePaths, migrateSlideshowPostPaths } from './profile-path-migration.js';
 import { migrateGalleryDlJobs } from './repositories/job-repository.js';
+import { readStoredPolicy, sourceProviderFromPolicy } from './download-policy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -159,7 +160,9 @@ export const initDb = async () => {
   await addColumnIfMissing('download_jobs', 'media_kind', 'TEXT');
   // Per-kind provider policy as JSON. NULL means the registry defaults apply.
   await addColumnIfMissing('download_jobs', 'download_policy', 'TEXT');
-  // Per-profile provider policy, SQLite only. channels.txt never carries it.
+  // Download provider of the monitored source that queued the post (see channel_sources).
+  await addColumnIfMissing('download_jobs', 'provider', 'TEXT');
+  // Legacy per-profile provider policy. Read once by the source-provider backfill.
   await addColumnIfMissing('channels', 'download_policy', 'TEXT');
   await migrateGalleryDlJobs(dbRun);
 
@@ -173,6 +176,23 @@ export const initDb = async () => {
       last_checked_at TEXT,
       created_at TEXT NOT NULL,
       PRIMARY KEY (channel_id, source)
+    )
+  `);
+  await addColumnIfMissing('channel_sources', 'download_provider', "TEXT DEFAULT 'auto'");
+
+  // Every video a monitored profile's likes scan has seen, archived or not. Rows
+  // missing from a complete scan are kept and flagged stale, never deleted.
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS liked_entries (
+      owner_channel_id TEXT NOT NULL,
+      post_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      author_channel_id TEXT,
+      media_kind TEXT,
+      first_seen_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      is_stale INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (owner_channel_id, post_id)
     )
   `);
 
@@ -190,6 +210,7 @@ export const initDb = async () => {
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_jobs_status_next ON download_jobs (status, next_attempt_at, id)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_post_sources_channel_source ON post_sources (channel_id, source, post_id)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_job_logs_job_id ON download_job_logs (job_id, id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_liked_entries_owner ON liked_entries (owner_channel_id, post_id)');
 
   await dbRun(
     `INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
@@ -201,6 +222,8 @@ export const initDb = async () => {
   // Run database healing to fix any existing corrupt/numeric channel mappings
   await healDatabase();
   await backfillSourceLinks();
+  await backfillLikedEntries();
+  await backfillSourceProviders();
 };
 
 // One-time migration for the profile/likes split: every existing channel gets a
@@ -226,6 +249,54 @@ const backfillSourceLinks = async () => {
     [SOURCE_BACKFILL_VERSION, new Date().toISOString()],
   );
   logger.info('profile source backfill completed');
+};
+
+const isMigrationApplied = async (version) =>
+  Boolean(await dbGet('SELECT version FROM schema_migrations WHERE version = ?', [version]));
+
+const markMigrationApplied = (version) =>
+  dbRun(
+    'INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)',
+    [version, new Date().toISOString()],
+  );
+
+// Likes seen before liked_entries existed. Rows come from post_sources, so
+// queued and failed entries are included; their url and author are unknown
+// until the next likes scan rewrites them.
+const LIKED_ENTRIES_BACKFILL_VERSION = '003_liked_entries_backfill';
+
+const backfillLikedEntries = async () => {
+  if (await isMigrationApplied(LIKED_ENTRIES_BACKFILL_VERSION)) return;
+  const now = new Date().toISOString();
+  await dbRun(`
+    INSERT OR IGNORE INTO liked_entries
+      (owner_channel_id, post_id, url, author_channel_id, media_kind, first_seen_at, last_seen_at, is_stale)
+    SELECT ps.channel_id, ps.post_id, COALESCE(p.url, ''), p.channel_id,
+      CASE WHEN p.type = 'slideshow' THEN 'slideshow' ELSE 'video' END,
+      COALESCE(p.downloaded_at, ?), COALESCE(p.downloaded_at, ?), 0
+    FROM post_sources ps
+    LEFT JOIN posts p ON p.id = ps.post_id
+    WHERE ps.source = 'likes'
+  `, [now, now]);
+  await markMigrationApplied(LIKED_ENTRIES_BACKFILL_VERSION);
+  logger.info('liked entries backfill completed');
+};
+
+// Per-profile provider policies become the provider of each of that profile's
+// sources. Only SQLite changes; the legacy channels.download_policy column stays.
+const SOURCE_PROVIDER_BACKFILL_VERSION = '004_source_provider_from_profile_policy';
+
+const backfillSourceProviders = async () => {
+  if (await isMigrationApplied(SOURCE_PROVIDER_BACKFILL_VERSION)) return;
+  const channels = await dbAll(
+    "SELECT id, download_policy FROM channels WHERE download_policy IS NOT NULL AND download_policy != ''",
+  );
+  for (const channel of channels) {
+    const provider = sourceProviderFromPolicy(readStoredPolicy(channel.download_policy));
+    await dbRun('UPDATE channel_sources SET download_provider = ? WHERE channel_id = ?', [provider, channel.id]);
+  }
+  await markMigrationApplied(SOURCE_PROVIDER_BACKFILL_VERSION);
+  logger.info('source provider backfill completed', { channels: channels.length });
 };
 
 const parseMetadata = (metadataJson) => {

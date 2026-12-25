@@ -45,27 +45,21 @@ const buildPostData = ({
 });
 
 /**
- * Where a post's files live. TikTok creators use the owner/source layout with
- * slideshows grouped by creator; any other source gets one folder per post.
+ * Where a post's files live. TikTok authors get one folder each, with slideshows
+ * in their own post folder; any other source gets one folder per post.
  */
-const archiveDirectoryFor = ({ downloadsDir, kind, channelId, postId, owner, source }) => {
+const archiveDirectoryFor = ({ downloadsDir, kind, channelId, postId }) => {
   if (!channelId.startsWith('@')) {
     return path.join(downloadsDir, createProfileArchiveDirectory(channelId), safeSegment(postId));
   }
   if (kind === 'photo') {
     return path.join(downloadsDir, createArchiveDirectory({
-      owner: owner || channelId,
-      source,
-      mediaKind: 'slideshow',
       creator: channelId,
+      mediaKind: 'slideshow',
       postFolder: safeSegment(`${channelId}_${postId}`),
     }));
   }
-  return path.join(downloadsDir, createArchiveDirectory({
-    owner: owner || channelId,
-    source,
-    mediaKind: 'video',
-  }));
+  return path.join(downloadsDir, createArchiveDirectory({ creator: channelId }));
 };
 
 const removeEmptyDirectories = (dir, root) => {
@@ -104,7 +98,7 @@ const moveIntoArchive = (files, targetDir) => {
  * @param {{catalog: {findById: Function, save: Function}, downloadsDir: string}} deps
  */
 export const createCommitStep = ({ catalog, downloadsDir }) =>
-  async ({ url, kind, acquired, providerId, owner, source, onProgress = () => {} }) => {
+  async ({ url, kind, acquired, providerId, onProgress = () => {} }) => {
     const metadata = acquired.metadata || {};
     const identity = resolveIdentity(url, metadata);
     const channelId = identity.channelId || requireTikTokUsername(url, metadata);
@@ -132,8 +126,6 @@ export const createCommitStep = ({ catalog, downloadsDir }) =>
       kind: resultKind,
       channelId,
       postId,
-      owner,
-      source,
     });
     const files = moveIntoArchive(sourceFiles, targetDir);
 

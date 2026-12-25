@@ -106,10 +106,11 @@ const setupQueue = async (acquisition) => {
   return { database, queue };
 };
 
-const insertChannel = (database, id, downloadPolicy = null) =>
+const insertSource = (database, channelId, source, provider = 'auto') =>
   database.run(
-    'INSERT INTO channels (id, username, url, created_at, is_monitored, download_policy) VALUES (?, ?, ?, ?, 1, ?)',
-    [id, id.replace(/^@/, ''), `https://www.tiktok.com/${id}`, new Date().toISOString(), downloadPolicy],
+    `INSERT INTO channel_sources (channel_id, source, url, is_monitored, created_at, download_provider)
+     VALUES (?, ?, ?, 1, ?, ?)`,
+    [channelId, source, `https://www.tiktok.com/${channelId}`, new Date().toISOString(), provider],
   );
 
 const waitForJobStatus = (database, id, status) =>
@@ -118,69 +119,103 @@ const waitForJobStatus = (database, id, status) =>
     return job?.status === status ? job : null;
   });
 
-test('a profile scan copies the profile policy onto each new post job', async () => {
-  const profilePolicy = JSON.stringify({
-    video: { provider: 'musicaldown', fallback: false },
-    photo: { provider: 'gallery-dl', fallback: true },
-  });
+test('a profile scan queues each new post with its source provider', async () => {
+  const calls = [];
   const { database, queue } = await setupQueue({
     scanProfile: async () => [
       { id: '11', url: 'https://www.tiktok.com/@alice/video/11' },
       { id: '12', url: 'https://www.tiktok.com/@alice/video/12' },
     ],
+    downloadPost: async (url, onProgress, options) => {
+      calls.push(options.provider);
+    },
   });
-  await insertChannel(database, '@alice', profilePolicy);
+  await insertSource(database, '@alice', 'profile', 'musicaldown');
 
-  const created = await queue.enqueue('https://www.tiktok.com/@alice', 'channel');
+  const created = await queue.enqueue('https://www.tiktok.com/@alice', 'channel', { source: 'profile', channelId: '@alice' });
   await waitForJobStatus(database, created.id, 'completed');
   const postJobs = await waitFor(async () => {
-    const rows = await database.all("SELECT status, download_policy FROM download_jobs WHERE type = 'post'");
+    const rows = await database.all("SELECT status, provider FROM download_jobs WHERE type = 'post'");
     return rows.length === 2 && rows.every((row) => row.status === 'completed') ? rows : null;
   });
 
-  assert.deepEqual(postJobs.map((row) => row.download_policy), [profilePolicy, profilePolicy]);
+  assert.deepEqual(postJobs.map((row) => row.provider), ['musicaldown', 'musicaldown']);
+  assert.deepEqual(calls, ['musicaldown', 'musicaldown']);
   await waitFor(() => !queue.state().isProcessing);
   await database.close();
 });
 
-test('a profile with no policy queues posts without one, so the registry defaults apply', async () => {
+test('a likes scan records every entry and flags the ones a later complete scan misses', async () => {
+  let entries = [
+    { id: '51', url: 'https://www.tiktok.com/@dana/video/51', media_kind: 'video' },
+    { id: '52', url: 'https://www.tiktok.com/@erin/video/52', media_kind: 'slideshow' },
+  ];
+  const { database, queue } = await setupQueue({
+    scanProfile: async () => entries,
+  });
+  await insertSource(database, '@dana', 'likes');
+
+  const first = await queue.enqueue('https://www.tiktok.com/@dana/liked', 'channel', { source: 'likes', channelId: '@dana' });
+  await waitForJobStatus(database, first.id, 'completed');
+  await waitFor(() => !queue.state().isProcessing);
+
+  entries = [entries[0]];
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const second = await queue.enqueue('https://www.tiktok.com/@dana/liked', 'channel', { source: 'likes', channelId: '@dana' });
+  await waitForJobStatus(database, second.id, 'completed');
+  await waitFor(() => !queue.state().isProcessing);
+
+  const rows = await database.all(
+    'SELECT post_id, author_channel_id, media_kind, is_stale FROM liked_entries WHERE owner_channel_id = ? ORDER BY post_id',
+    ['@dana'],
+  );
+  assert.deepEqual(rows, [
+    { post_id: '51', author_channel_id: '@dana', media_kind: 'video', is_stale: 0 },
+    { post_id: '52', author_channel_id: '@erin', media_kind: 'slideshow', is_stale: 1 },
+  ]);
+  await database.close();
+});
+
+test('a source with no stored provider queues posts on auto', async () => {
   const calls = [];
   const { database, queue } = await setupQueue({
     scanProfile: async () => [{ id: '21', url: 'https://www.tiktok.com/@bob/video/21' }],
     downloadPost: async (url, onProgress, options) => {
-      calls.push(options.policy);
+      calls.push(options.provider);
     },
   });
-  await insertChannel(database, '@bob', null);
+  await insertSource(database, '@bob', 'profile', 'auto');
 
-  const created = await queue.enqueue('https://www.tiktok.com/@bob', 'channel');
+  const created = await queue.enqueue('https://www.tiktok.com/@bob', 'channel', { source: 'profile', channelId: '@bob' });
   await waitForJobStatus(database, created.id, 'completed');
   await waitFor(() => calls.length === 1);
 
-  const job = await database.get("SELECT download_policy FROM download_jobs WHERE type = 'post'");
+  const job = await database.get("SELECT provider, download_policy FROM download_jobs WHERE type = 'post'");
+  assert.equal(job.provider, 'auto');
   assert.equal(job.download_policy, null);
-  assert.deepEqual(calls, [null]);
+  assert.deepEqual(calls, ['auto']);
   await waitFor(() => !queue.state().isProcessing);
   await database.close();
 });
 
-test('posts already queued keep their policy when a later scan finds them', async () => {
+test('posts already queued keep their policy and provider when a later scan finds them', async () => {
   const queuedPolicy = JSON.stringify({ video: { provider: 'gallery-dl', fallback: false } });
   const { database, queue } = await setupQueue({
     scanProfile: async () => [{ id: '31', url: 'https://www.tiktok.com/@carol/video/31' }],
   });
-  await insertChannel(database, '@carol', JSON.stringify({ video: { provider: 'musicaldown', fallback: true } }));
+  await insertSource(database, '@carol', 'profile', 'musicaldown');
   await database.run(
     `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, next_attempt_at, download_policy)
      VALUES (?, 'post', 'pending', ?, 3, '2999-01-01T00:00:00.000Z', ?)`,
     ['https://www.tiktok.com/@carol/video/31', new Date().toISOString(), queuedPolicy],
   );
 
-  const created = await queue.enqueue('https://www.tiktok.com/@carol', 'channel');
+  const created = await queue.enqueue('https://www.tiktok.com/@carol', 'channel', { source: 'profile', channelId: '@carol' });
   await waitForJobStatus(database, created.id, 'completed');
 
-  const job = await database.get("SELECT download_policy FROM download_jobs WHERE url = 'https://www.tiktok.com/@carol/video/31'");
+  const job = await database.get("SELECT download_policy, provider FROM download_jobs WHERE url = 'https://www.tiktok.com/@carol/video/31'");
   assert.equal(job.download_policy, queuedPolicy);
+  assert.equal(job.provider, null);
   await waitFor(() => !queue.state().isProcessing);
   await database.close();
 });

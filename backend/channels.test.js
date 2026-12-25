@@ -46,8 +46,8 @@ test('monitored profiles reconcile file state and schedule scans through one int
   assert.doesNotMatch(fs.readFileSync(channelsFile, 'utf8'), /@alice/);
 });
 
-test('a profile download policy lives in SQLite, defaults until set, and never reaches channels.txt', async (t) => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'profile-policy-'));
+test('each source has its own download provider in SQLite, defaults to auto, and never reaches channels.txt', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'profile-provider-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const channelsFile = path.join(directory, 'channels.txt');
   fs.writeFileSync(channelsFile, '', 'utf8');
@@ -56,26 +56,26 @@ test('a profile download policy lives in SQLite, defaults until set, and never r
   t.after(() => database.close());
   const profiles = createMonitoredProfiles({ channelsFile, database, queue: { enqueue: async () => ({}) } });
 
-  await profiles.monitorProfile('@erin');
+  await profiles.monitorProfile('@erin', ['profile', 'likes']);
   const defaults = (await profiles.listChannels()).find((channel) => channel.id === '@erin');
-  assert.deepEqual(defaults.download_policy, {
-    video: { provider: 'ytdlp', fallback: true },
-    photo: { provider: 'gallery-dl', fallback: true },
-  });
+  assert.deepEqual(defaults.sources.map((source) => source.download_provider), ['auto', 'auto']);
 
-  const saved = await profiles.setDownloadPolicy('@erin', {
-    photo: { provider: 'musicaldown', fallback: false },
-  });
-  assert.deepEqual(saved, {
-    video: { provider: 'ytdlp', fallback: true },
-    photo: { provider: 'musicaldown', fallback: false },
-  });
+  await profiles.setSourceProvider('@erin', 'likes', 'yt-dlp');
   const listed = (await profiles.listChannels()).find((channel) => channel.id === '@erin');
-  assert.deepEqual(listed.download_policy, saved);
+  assert.deepEqual(
+    listed.sources.map((source) => [source.source, source.download_provider]),
+    [['profile', 'auto'], ['likes', 'yt-dlp']],
+  );
 
-  assert.doesNotMatch(fs.readFileSync(channelsFile, 'utf8'), /musicaldown|ytdlp|policy/);
+  await profiles.monitorProfile('@erin', ['profile']);
+  const kept = await database.get(
+    "SELECT download_provider FROM channel_sources WHERE channel_id = '@erin' AND source = 'likes'",
+  );
+  assert.equal(kept.download_provider, 'yt-dlp');
+
+  assert.doesNotMatch(fs.readFileSync(channelsFile, 'utf8'), /yt-dlp|musicaldown|provider/);
   await assert.rejects(
-    () => profiles.setDownloadPolicy('@missing', { video: { provider: 'ytdlp' } }),
+    () => profiles.setSourceProvider('@missing', 'profile', 'auto'),
     { code: 'NOT_FOUND' },
   );
 });

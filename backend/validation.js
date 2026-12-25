@@ -1,4 +1,4 @@
-import { DOWNLOAD_KINDS } from './download-policy.js';
+import { DOWNLOAD_KINDS, SOURCE_PROVIDERS } from './download-policy.js';
 
 export class ApiError extends Error {
   constructor(status, code, message) {
@@ -67,6 +67,19 @@ export const parseDownloadPolicy = (value, supportsKind) => {
     policy[kind] = choice;
   }
   return policy;
+};
+
+/**
+ * Download provider for a monitored source. Returns undefined when the field is
+ * omitted so an existing source keeps its provider.
+ */
+export const parseProviderBody = (value) => {
+  if (value === undefined || value === null) return undefined;
+  const provider = String(value).trim();
+  if (!SOURCE_PROVIDERS.includes(provider)) {
+    throw new ApiError(400, 'INVALID_BODY', `provider must be one of ${SOURCE_PROVIDERS.join(', ')}`);
+  }
+  return provider;
 };
 
 export const parseId = (value, name = 'id') => {
@@ -149,6 +162,18 @@ export const parsePostsQuery = (query) => {
     dateTo: String(query.date_to || '').trim(),
     missingThumbnail: String(query.missing_thumbnail || '') === '1'
   };
+};
+
+export const parsePageQuery = (query) => {
+  const page = Number.parseInt(query.page || '1', 10);
+  const limit = Number.parseInt(query.limit || '24', 10);
+  if (!Number.isInteger(page) || page < 1) {
+    throw new ApiError(400, 'INVALID_QUERY', 'page must be a positive integer');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ApiError(400, 'INVALID_QUERY', 'limit must be between 1 and 100');
+  }
+  return { page, limit, offset: (page - 1) * limit };
 };
 
 export const parseQueueQuery = (query) => {

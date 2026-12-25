@@ -73,16 +73,6 @@ export const updateChannelUrl = (dbRun, id, url) =>
   ]);
 
 /**
- * Store a profile's serialized provider policy. Posts queued by its scans copy it.
- * @param {Function} dbRun
- * @param {string} id
- * @param {string} downloadPolicy - JSON
- * @returns {Promise<void>}
- */
-export const setChannelDownloadPolicy = (dbRun, id, downloadPolicy) =>
-  dbRun('UPDATE channels SET download_policy = ? WHERE id = ?', [downloadPolicy, id]);
-
-/**
  * Update the last_checked_at timestamp for a channel.
  * @param {Function} dbRun
  * @param {string} id
@@ -154,17 +144,54 @@ export const listChannelSourceCounts = (dbAll) =>
   `);
 
 /**
- * Insert or update one profile source. Re-adding a source overwrites its URL and monitoring flag.
+ * Get one profile source row.
+ * @param {Function} dbGet
+ * @param {string} channelId
+ * @param {string} source
+ * @returns {Promise<Object|null>}
+ */
+export const getChannelSource = (dbGet, channelId, source) =>
+  dbGet('SELECT * FROM channel_sources WHERE channel_id = ? AND source = ?', [channelId, source])
+    .then((row) => row || null);
+
+/**
+ * Insert or update one profile source. Re-adding a source overwrites its URL and
+ * monitoring flag. Its download provider changes only when one is given.
  * @param {Function} dbRun
- * @param {{channel_id: string, source: string, url: string, created_at: string, is_monitored?: number}} row
+ * @param {{channel_id: string, source: string, url: string, created_at: string, is_monitored?: number, download_provider?: string}} row
  * @returns {Promise<void>}
  */
 export const upsertChannelSource = (dbRun, row) =>
   dbRun(
-    `INSERT INTO channel_sources (channel_id, source, url, is_monitored, created_at)
-     VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (channel_id, source) DO UPDATE SET url = excluded.url, is_monitored = excluded.is_monitored`,
-    [row.channel_id, row.source, row.url, row.is_monitored ?? 1, row.created_at],
+    `INSERT INTO channel_sources (channel_id, source, url, is_monitored, created_at, download_provider)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (channel_id, source) DO UPDATE SET
+       url = excluded.url,
+       is_monitored = excluded.is_monitored,
+       download_provider = COALESCE(?, channel_sources.download_provider)`,
+    [
+      row.channel_id,
+      row.source,
+      row.url,
+      row.is_monitored ?? 1,
+      row.created_at,
+      row.download_provider ?? 'auto',
+      row.download_provider ?? null,
+    ],
+  );
+
+/**
+ * Set the download provider of one profile source. Posts it queues from now on use it.
+ * @param {Function} dbRun
+ * @param {string} channelId
+ * @param {string} source
+ * @param {string} provider
+ * @returns {Promise<{changes: number}>}
+ */
+export const setChannelSourceProvider = (dbRun, channelId, source, provider) =>
+  dbRun(
+    'UPDATE channel_sources SET download_provider = ? WHERE channel_id = ? AND source = ?',
+    [provider, channelId, source],
   );
 
 /**
