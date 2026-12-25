@@ -1,0 +1,215 @@
+/* Material 3 design tokens. Components consume roles, never raw hex. */
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("/fonts/SourceSans3-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("/fonts/SourceSans3-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("/fonts/SourceSans3-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("/fonts/SourceSans3-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Material Symbols Rounded";
+  src: url("/fonts/MaterialSymbolsRounded.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Accent roles */
+  --md-sys-color-primary: #0f5c56;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #b7ebe3;
+  --md-sys-color-on-primary-container: #00201c;
+  --md-sys-color-secondary: #4b635f;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #cde8e2;
+  --md-sys-color-on-secondary-container: #06201c;
+  --md-sys-color-tertiary: #7a4e2d;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ffdcc6;
+  --md-sys-color-on-tertiary-container: #2e1504;
+
+  /* Semantic roles */
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-success: #1b6b3a;
+  --md-sys-color-on-success: #ffffff;
+  --md-sys-color-success-container: #c8f0d4;
+  --md-sys-color-on-success-container: #00210c;
+  --md-sys-color-warning: #8a5a00;
+  --md-sys-color-on-warning: #ffffff;
+  --md-sys-color-warning-container: #ffe08a;
+  --md-sys-color-on-warning-container: #2a1800;
+  --md-sys-color-info: #1b5f8a;
+  --md-sys-color-on-info: #ffffff;
+  --md-sys-color-info-container: #cde7ff;
+  --md-sys-color-on-info-container: #001d32;
+
+  /* Surface ladder */
+  --md-sys-color-surface: #f6f8f6;
+  --md-sys-color-surface-dim: #d6dbd7;
+  --md-sys-color-surface-bright: #fbfcfb;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f0f3f0;
+  --md-sys-color-surface-container: #eaeceb;
+  --md-sys-color-surface-container-high: #e4e8e5;
+  --md-sys-color-surface-container-highest: #dee3df;
+  --md-sys-color-on-surface: #191c1b;
+  --md-sys-color-on-surface-variant: #3f4947;
+  --md-sys-color-outline: #6f7977;
+  --md-sys-color-outline-variant: #bfc9c5;
+  --md-sys-color-inverse-surface: #2d3130;
+  --md-sys-color-inverse-on-surface: #eff1ef;
+  --md-sys-color-inverse-primary: #8bd6cb;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+
+  --md-sys-state-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  --md-sys-state-focus: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  --md-sys-state-pressed: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  --md-sys-state-dragged: color-mix(in srgb, var(--md-sys-color-on-surface) 16%, transparent);
+  --md-sys-focus-ring: var(--md-sys-color-primary);
+
+  /* Type scale */
+  --md-sys-typescale-display-large: 400 3.5625rem/4rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-display-medium: 400 2.8125rem/3.25rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-display-small: 400 2.25rem/2.75rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-headline-large: 500 2rem/2.5rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-headline-medium: 500 1.75rem/2.25rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-headline-small: 500 1.5rem/2rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-title-large: 500 1.375rem/1.75rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-title-medium: 600 1rem/1.5rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-title-small: 600 0.875rem/1.25rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-body-large: 400 1rem/1.5rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-body-medium: 400 0.875rem/1.25rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-body-small: 400 0.75rem/1rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-label-large: 600 0.875rem/1.25rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-label-medium: 600 0.75rem/1rem "Source Sans 3", "Segoe UI", sans-serif;
+  --md-sys-typescale-label-small: 600 0.6875rem/1rem "Source Sans 3", "Segoe UI", sans-serif;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --space-9: 64px;
+
+  /* Shape */
+  --shape-xs: 8px;
+  --shape-sm: 12px;
+  --shape-md: 16px;
+  --shape-lg: 20px;
+  --shape-xl: 28px;
+  --shape-xxl: 32px;
+  --shape-full: 999px;
+
+  /* Elevation: tonal first, shadow only for overlays */
+  --elevation-0: none;
+  --elevation-1: 0 1px 2px color-mix(in srgb, var(--md-sys-color-shadow) 8%, transparent);
+  --elevation-2: 0 2px 6px color-mix(in srgb, var(--md-sys-color-shadow) 10%, transparent);
+  --elevation-3: 0 8px 24px color-mix(in srgb, var(--md-sys-color-shadow) 16%, transparent);
+
+  /* Motion — standard scheme for a utilitarian product */
+  --motion-fast: 120ms;
+  --motion-medium: 200ms;
+  --motion-slow: 320ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-out: cubic-bezier(0.05, 0.7, 0.1, 1);
+
+  --nav-rail: 80px;
+  --nav-drawer: 256px;
+  --nav-bar: 80px;
+  --content-max: 1440px;
+  --form-max: 720px;
+  --touch: 48px;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --md-sys-color-primary: #8bd6cb;
+  --md-sys-color-on-primary: #003732;
+  --md-sys-color-primary-container: #0a4f4a;
+  --md-sys-color-on-primary-container: #b7ebe3;
+  --md-sys-color-secondary: #b1ccc6;
+  --md-sys-color-on-secondary: #1c3531;
+  --md-sys-color-secondary-container: #334b47;
+  --md-sys-color-on-secondary-container: #cde8e2;
+  --md-sys-color-tertiary: #f0bb96;
+  --md-sys-color-on-tertiary: #472a12;
+  --md-sys-color-tertiary-container: #604027;
+  --md-sys-color-on-tertiary-container: #ffdcc6;
+
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-on-error-container: #ffdad6;
+  --md-sys-color-success: #7ddb9a;
+  --md-sys-color-on-success: #00391a;
+  --md-sys-color-success-container: #0f5130;
+  --md-sys-color-on-success-container: #c8f0d4;
+  --md-sys-color-warning: #f0c14a;
+  --md-sys-color-on-warning: #432c00;
+  --md-sys-color-warning-container: #5c3d00;
+  --md-sys-color-on-warning-container: #ffe08a;
+  --md-sys-color-info: #9dccf0;
+  --md-sys-color-on-info: #00344f;
+  --md-sys-color-info-container: #0d4566;
+  --md-sys-color-on-info-container: #cde7ff;
+
+  --md-sys-color-surface: #101413;
+  --md-sys-color-surface-dim: #101413;
+  --md-sys-color-surface-bright: #363b39;
+  --md-sys-color-surface-container-lowest: #0b0e0d;
+  --md-sys-color-surface-container-low: #181c1b;
+  --md-sys-color-surface-container: #1c2120;
+  --md-sys-color-surface-container-high: #272b2a;
+  --md-sys-color-surface-container-highest: #323634;
+  --md-sys-color-on-surface: #e1e3e0;
+  --md-sys-color-on-surface-variant: #bfc9c5;
+  --md-sys-color-outline: #899390;
+  --md-sys-color-outline-variant: #3f4947;
+  --md-sys-color-inverse-surface: #e1e3e0;
+  --md-sys-color-inverse-on-surface: #2d3130;
+  --md-sys-color-inverse-primary: #0f5c56;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-shadow: #000000;
+
+  --md-sys-state-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  --md-sys-state-focus: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+  --md-sys-state-pressed: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+}

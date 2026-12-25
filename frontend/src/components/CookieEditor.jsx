@@ -1,17 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { requestJson } from '../utils/api';
+import React, { useEffect, useState } from "react";
+import { requestJson } from "../utils/api";
+import Button from "./ui/Button";
+import Alert from "./ui/Alert";
+import { Field } from "./ui/Field";
 
 export default function CookieEditor() {
-  const [cookies, setCookies] = useState('');
+  const [cookies, setCookies] = useState("");
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const fetchCookies = async () => {
-    setError('');
+  const fetchCookies = async ({ announce = false } = {}) => {
+    setError("");
+    if (announce) setMessage("");
     try {
-      const data = await requestJson('/api/cookies', {}, 'Failed to fetch existing cookies');
-      setCookies(data.cookies || '');
+      const data = await requestJson("/api/cookies", {}, "Failed to fetch existing cookies");
+      setCookies(data.cookies || "");
+      if (announce) setMessage("Cookies reloaded from cookies.txt.");
     } catch (err) {
       setError(err.message);
     }
@@ -24,17 +29,17 @@ export default function CookieEditor() {
   const handleSave = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
 
     try {
-      await requestJson('/api/cookies', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cookies })
-      }, 'Failed to save cookies');
+      await requestJson("/api/cookies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cookies }),
+      }, "Failed to save cookies");
 
-      setMessage('Cookies saved. New downloads will use this cookies.txt file.');
+      setMessage("Cookies saved. New downloads will use this cookies.txt file.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -53,30 +58,32 @@ export default function CookieEditor() {
         </div>
 
         <form onSubmit={handleSave} className="stacked-form">
-          <div className="form-group">
-            <label className="form-label" htmlFor="cookies-text">cookies.txt</label>
+          <Field
+            id="cookies-text"
+            label="cookies.txt"
+            hint="Include comment lines from the exported file."
+          >
             <textarea
-              id="cookies-text"
               className="cookies-textarea"
-              placeholder="# Netscape HTTP Cookie File&#10;.tiktok.com	TRUE	/	TRUE	1716503990	sessionid	xyz123abc..."
+              placeholder={"# Netscape HTTP Cookie File\n.tiktok.com\tTRUE\t/\tTRUE\t1716503990\tsessionid\txyz123abc..."}
               value={cookies}
               onChange={(e) => setCookies(e.target.value)}
               disabled={loading}
             />
-          </div>
+          </Field>
 
           <div className="form-actions">
-            <button type="submit" className="btn btn-primary" disabled={loading}>
-              {loading ? 'Saving...' : 'Save cookies'}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={fetchCookies} disabled={loading}>
+            <Button variant="filled" type="submit" icon="save" loading={loading} disabled={loading}>
+              {loading ? "Saving..." : "Save cookies"}
+            </Button>
+            <Button variant="outlined" icon="refresh" onClick={() => fetchCookies({ announce: true })} disabled={loading}>
               Reload
-            </button>
+            </Button>
           </div>
         </form>
 
-        {message && <div className="alert success" role="status">{message}</div>}
-        {error && <div className="alert danger" role="alert">{error}</div>}
+        {message ? <Alert tone="success">{message}</Alert> : null}
+        {error ? <Alert tone="error">{error}</Alert> : null}
       </section>
 
       <section className="panel compact-panel">

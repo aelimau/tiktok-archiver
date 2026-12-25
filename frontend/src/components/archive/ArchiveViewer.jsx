@@ -3,11 +3,12 @@ import { formatDate, formatDateTime } from '../../utils/format';
 import {
   avatarText,
   displaySource,
-  getAvatarColor,
+  getAvatarTone,
   isGroupedMedia,
   partitionGroupedMedia,
   profileArchiveHref,
 } from '../../utils/media';
+import Icon from '../ui/Icon';
 
 export default function ArchiveViewer({
   post,
@@ -165,7 +166,7 @@ export default function ArchiveViewer({
         onClick={(event) => event.stopPropagation()}
       >
         <button ref={closeButtonRef} type="button" className="modal-close-btn" onClick={onClose} aria-label="Close viewer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          <Icon name="close" />
         </button>
         <div className="media-player-layout">
           <div className="media-viewer-pane" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
@@ -183,7 +184,7 @@ export default function ArchiveViewer({
               disabled={!canViewerPrevious}
               title={grouped && slideCount > 1 ? 'Previous slide (←)' : 'Previous post (←)'}
               aria-label={grouped && slideCount > 1 ? 'Previous slide' : 'Previous post'}
-            ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
+            ><Icon name="chevron_left" /></button>
             <div className="media-modal-viewer">
               {loading ? (
                 <div className="viewer-loading" role="status">Loading media…</div>
@@ -216,7 +217,7 @@ export default function ArchiveViewer({
               disabled={!canViewerNext}
               title={grouped && slideCount > 1 ? 'Next slide (→)' : 'Next post (→)'}
               aria-label={grouped && slideCount > 1 ? 'Next slide' : 'Next post'}
-            ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
+            ><Icon name="chevron_right" /></button>
             {grouped && slideCount > 0 ? (
               <div className="slideshow-controls" aria-label="Slideshow controls">
                 <button type="button" className="slide-step-btn" onClick={showPreviousSlide} disabled={slideCount < 2} aria-label="Previous slide">‹</button>
@@ -233,7 +234,7 @@ export default function ArchiveViewer({
                 aria-label={post.channel_id ? `View archived posts from ${authorName}` : undefined}
                 {...authorAction}
               >
-                <span className="author-avatar-circle" style={{ background: getAvatarColor(post.channel_id) }} aria-hidden="true">
+                <span className={`author-avatar-circle avatar-tone-${getAvatarTone(post.channel_id)}`} aria-hidden="true">
                   {avatarText(post.channel_id)}
                 </span>
                 <span className="author-meta-text">
@@ -284,22 +285,22 @@ export default function ArchiveViewer({
               </details>
             </div>
             <div className="info-pane-footer">
-              {error ? <p className="alert danger" role="alert">{error}</p> : null}
+              {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
               {!grouped ? (
-                <a href={`/api/posts/${post.id}/download`} className="btn-action-primary download-action-btn" download>Download media</a>
+                <a href={`/api/posts/${post.id}/download`} className="btn btn-filled download-action-btn" download>Download media</a>
               ) : activeMedia ? (
-                <a href={`/api/posts/${post.id}/files/${activeMedia.index}/download`} className="btn-action-primary download-action-btn" download>Download file</a>
+                <a href={`/api/posts/${post.id}/files/${activeMedia.index}/download`} className="btn btn-filled download-action-btn" download>Download file</a>
               ) : (
                 <div className="slideshow-download-fallback-message">Media files are stored in: <code className="slide-dir-code">{post.file_path}</code></div>
               )}
               <div className="post-navigation">
                 {!positionLabel ? (
                   <>
-                    <button type="button" className="btn btn-secondary post-nav-btn" onClick={onPrevious} disabled={!canPrevious}>‹ Previous post</button>
-                    <button type="button" className="btn btn-secondary post-nav-btn" onClick={onNext} disabled={!canNext}>Next post ›</button>
+                    <button type="button" className="btn btn-outlined post-nav-btn" onClick={onPrevious} disabled={!canPrevious}>Previous post</button>
+                    <button type="button" className="btn btn-outlined post-nav-btn" onClick={onNext} disabled={!canNext}>Next post</button>
                   </>
                 ) : (
-                  <button type="button" className="btn btn-secondary post-nav-btn" onClick={onClose}>Back to archive</button>
+                  <button type="button" className="btn btn-outlined post-nav-btn" onClick={onClose}>Back to archive</button>
                 )}
               </div>
             </div>
