@@ -1,12 +1,13 @@
 import { asyncRoute } from '../middleware/async-handler.js';
-import { parseQueueQuery, parseId } from '../validation.js';
+import { parseDownloadPolicy, parseQueueQuery, parseId } from '../validation.js';
 
 /**
  * Download Queue route adapters.
  * @param {import('express').Router} router
  * @param {ReturnType<import('../download-queue.js').createDownloadQueue>} queue
+ * @param {ReturnType<import('../providers/index.js').createProviderRegistry>} providers
  */
-export const createQueueRoutes = (router, queue) => {
+export const createQueueRoutes = (router, queue, providers) => {
 
   router.get(
     '/',
@@ -30,10 +31,12 @@ export const createQueueRoutes = (router, queue) => {
     }),
   );
 
+  // Body (optional): { policy: { video?: {provider, fallback}, photo?: {...} } }
   router.post(
     '/:id/retry',
     asyncRoute(async (req, res) => {
-      await queue.retry(parseId(req.params.id));
+      const policy = parseDownloadPolicy(req.body?.policy, providers.supportsKind);
+      await queue.retry(parseId(req.params.id), { policy });
       res.json({ message: 'Job requeued' });
     }),
   );

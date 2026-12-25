@@ -3,10 +3,15 @@
  * Each function accepts database helpers (dbRun, dbGet, dbAll) for dependency injection.
  */
 
-const JOB_TYPES = new Set(['channel', 'post', 'gallery-dl']);
+const JOB_TYPES = new Set(['channel', 'post']);
 const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'];
 const ACTIVE_STATUSES = ['pending', 'downloading'];
 const LOG_CAP = 200000;
+// Explicit gallery-dl jobs predate provider policies: gallery-dl only, no fallback.
+const LEGACY_GALLERY_DL_POLICY = JSON.stringify({
+  video: { provider: 'gallery-dl', fallback: false },
+  photo: { provider: 'gallery-dl', fallback: false },
+});
 
 /**
  * Validate that a job type is supported.
@@ -128,6 +133,7 @@ export const updateJobStatus = async (
  * @param {string} [options.channelId] - monitored profile the job's files are archived under
  * @param {string} [options.source] - 'profile' or 'likes'
  * @param {string} [options.mediaKind] - 'video' or 'slideshow', detected during the scan
+ * @param {string|null} [options.downloadPolicy] - serialized provider policy
  * @returns {Promise<Object>} Job result with id, url, type, status
  */
 export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
@@ -139,10 +145,11 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
     options.source || null,
     options.mediaKind || null,
   ];
+  const downloadPolicy = options.downloadPolicy || null;
   try {
     const result = await dbRun(
-      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [url, type, 'pending', time, options.maxAttempts || 3, ...context],
+      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind, download_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [url, type, 'pending', time, options.maxAttempts || 3, ...context, downloadPolicy],
     );
     return {
       id: result.lastID,
@@ -165,9 +172,9 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
                created_at = ?, started_at = NULL, completed_at = NULL, attempt_count = 0,
                next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
                channel_id = COALESCE(?, channel_id), source = COALESCE(?, source),
-               media_kind = COALESCE(?, media_kind)
+               media_kind = COALESCE(?, media_kind), download_policy = COALESCE(?, download_policy)
            WHERE id = ?`,
-          [type, time, ...context, existingJob.id],
+          [type, time, ...context, downloadPolicy, existingJob.id],
         );
         return {
           id: existingJob.id,
@@ -370,18 +377,34 @@ export const cancelJob = async (dbGet, dbRun, id) => {
 };
 
 /**
- * Retry a failed/cancelled job.
+ * Retry a failed/cancelled job, optionally with a different provider policy.
  * @param {Function} dbRun
  * @param {number} id
+ * @param {string|null} [downloadPolicy] - serialized policy; null keeps the current one
  * @returns {Promise<void>}
  */
-export const retryJob = (dbRun, id) =>
+export const retryJob = (dbRun, id, downloadPolicy = null) =>
   dbRun(
     `UPDATE download_jobs
      SET status = 'pending', progress = 0, error_message = NULL, completed_at = NULL,
-         next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL
+         next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
+         download_policy = COALESCE(?, download_policy)
      WHERE id = ?`,
-    [id],
+    [downloadPolicy, id],
+  );
+
+/**
+ * Turn legacy explicit gallery-dl jobs into post jobs with a gallery-dl policy.
+ * Idempotent: once no gallery-dl rows remain, it changes nothing.
+ * @param {Function} dbRun
+ * @returns {Promise<{changes: number}>}
+ */
+export const migrateGalleryDlJobs = (dbRun) =>
+  dbRun(
+    `UPDATE download_jobs
+     SET type = 'post', download_policy = COALESCE(download_policy, ?)
+     WHERE type = 'gallery-dl'`,
+    [LEGACY_GALLERY_DL_POLICY],
   );
 
 /**

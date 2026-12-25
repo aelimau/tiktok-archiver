@@ -12,7 +12,15 @@ List all channels with download counts.
 
 Add a profile URL for monitoring.
 
-- Body: `{ "url": "https://www.tiktok.com/@username" }`
+- Body: `{ "url": "https://www.tiktok.com/@username", "sources"?: ["profile"|"likes"], "policy"?: Policy }`
+- `policy` is optional. Without it the profile keeps its current policy, which defaults to `ytdlp` for video and `gallery-dl` for photo, both with fallback on.
+
+### PUT /api/channels/:id/download-policy
+
+Set the provider policy for a monitored profile. Posts that later scans queue for this profile take the policy. Posts already queued keep theirs. The policy is stored in SQLite only and is not written to `channels.txt`.
+
+- Body: `{ "policy": { "video"?: {"provider"?, "fallback"?}, "photo"?: {"provider"?, "fallback"?} } }`
+- Only the kinds and fields sent change. Responds with the full stored policy.
 
 ### DELETE /api/channels/:id
 
@@ -44,7 +52,8 @@ Download a specific media file by index.
 
 List active and historical jobs.
 
-- Query params: `status`, `type`
+- Query params: `status`, `type` (`channel` or `post`)
+- Each item includes `kind` (`video` or `photo`), the policy column its URL routes to.
 
 ### GET /api/queue/:id/logs
 
@@ -56,7 +65,9 @@ Cancel an active job.
 
 ### POST /api/queue/:id/retry
 
-Retry a failed job.
+Retry a failed or cancelled job.
+
+- Body (optional): `{ "policy": { "video"?: {...}, "photo"?: {...} } }`. The kinds sent replace the job's provider choice for that kind.
 
 ### DELETE /api/queue/:id
 
@@ -76,11 +87,23 @@ Resume the queue processor.
 
 ## Download
 
+### GET /api/providers
+
+List download providers and the kinds each one serves.
+
+- Query params: `kind` (optional, `video` or `photo`). With `kind`, only providers that serve that kind are listed.
+- Response: `{ "providers": [{ "id": "ytdlp", "label": "ytdlp", "kinds": ["video"] }, ...] }`
+
+Current providers: `ytdlp` (video), `musicaldown` (video and photo, TikTok URLs only), `gallery-dl` (video and photo, any HTTP URL).
+
 ### POST /api/download-url
 
 Submit a URL for downloading.
 
-- Body: `{ "url": "...", "downloader": "auto"|"gallery-dl" }`
+- Body: `{ "url": "...", "policy"?: Policy }`
+- `Policy` is `{ "video"?: {"provider"?, "fallback"?}, "photo"?: {"provider"?, "fallback"?} }`. A photo-only provider cannot be chosen for the video column, and the reverse is rejected with `400 INVALID_BODY`. Omitted fields use the defaults: `ytdlp` with fallback for video, `gallery-dl` with fallback for photo.
+- URLs with a `/photo/` path use the photo column. Every other URL uses the video column.
+- Response includes the resolved `policy` and the queued `job`. It replaces the former `downloader` field.
 
 ## System
 

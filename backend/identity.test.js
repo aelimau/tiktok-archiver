@@ -1,6 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractUsername, normalizeHandle, normalizeProfileUrl, requireTikTokUsername } from './identity.js';
+import {
+  extractUsername,
+  normalizeHandle,
+  normalizeProfileUrl,
+  requireTikTokUsername,
+  resolveIdentity,
+} from './identity.js';
+
+test('TikTok post identity is read from the URL, with metadata only as a fallback', () => {
+  const url = 'https://www.tiktok.com/@alice/video/7512345678901234567';
+  assert.deepEqual(resolveIdentity(url), { postId: '7512345678901234567', channelId: '@alice' });
+  assert.deepEqual(
+    resolveIdentity(url, { id: '999', uploader: 'bob', webpage_url: url }),
+    { postId: '7512345678901234567', channelId: '@alice' },
+  );
+  assert.deepEqual(
+    resolveIdentity('https://www.tiktok.com/@alice/photo/42'),
+    { postId: '42', channelId: '@alice' },
+  );
+});
+
+test('TikTok identity leaves the owner unknown instead of guessing a numeric one', () => {
+  assert.equal(
+    resolveIdentity('https://www.tiktok.com/@6669028751340666885/video/123').channelId,
+    null,
+  );
+  assert.equal(
+    resolveIdentity('https://www.tiktok.com/@6669028751340666885/video/123', { uploader: 'sophie' }).channelId,
+    '@sophie',
+  );
+});
+
+test('VSCO and generic identities keep their established ID shapes', () => {
+  assert.deepEqual(
+    resolveIdentity('https://vsco.co/alice/media/ABC123'),
+    { postId: 'vsco_ABC123', channelId: 'alice' },
+  );
+  assert.equal(
+    resolveIdentity('https://example.com/a', { extractor_key: 'Youtube', id: 'xyz' }).postId,
+    'Youtube_xyz',
+  );
+  assert.match(resolveIdentity('https://example.com/a').postId, /^example\.com_[0-9a-f]{16}$/);
+});
 
 test('extractUsername ignores numeric profile IDs and uses the metadata username', () => {
   assert.equal(extractUsername(

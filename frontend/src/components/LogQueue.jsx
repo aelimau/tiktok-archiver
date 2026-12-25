@@ -5,10 +5,13 @@ import Button from "./ui/Button";
 import Alert from "./ui/Alert";
 import EmptyState from "./ui/EmptyState";
 import Icon from "./ui/Icon";
+import ProviderPicker from "./ProviderPicker";
 import { usePolling } from "../utils/usePolling";
 import { requestJson } from "../utils/api";
 import { formatDateTime, formatDurationBetween } from "../utils/format";
 import { readableUrl } from "../utils/media";
+import { DEFAULT_DOWNLOAD_POLICY } from "../utils/downloadPolicy";
+import { useProviderOptions } from "../utils/providers";
 
 const terminalStatuses = ["failed", "completed", "cancelled"];
 
@@ -24,11 +27,7 @@ const jobStatusTone = (status) => {
   return "muted";
 };
 
-const jobTypeLabel = (type) => {
-  if (type === "channel") return "profile scan";
-  if (type === "gallery-dl") return "gallery-dl";
-  return "download";
-};
+const jobTypeLabel = (type) => (type === "channel" ? "profile scan" : "download");
 
 const statusIcon = (status) => {
   if (status === "downloading") return "downloading";
@@ -43,7 +42,26 @@ const countByStatus = (jobs) => jobs.reduce((counts, job) => {
   return counts;
 }, {});
 
-function JobRow({ job, selected, onSelect, onAction }) {
+function RetryControls({ job, providers, onRetry }) {
+  const kind = job.kind === "photo" ? "photo" : "video";
+  const [choice, setChoice] = useState(DEFAULT_DOWNLOAD_POLICY[kind]);
+
+  return (
+    <div className="job-retry">
+      <ProviderPicker
+        idPrefix={`retry-${job.id}`}
+        providers={providers[kind]}
+        value={choice}
+        onChange={setChoice}
+      />
+      <Button variant="tonal" onClick={() => onRetry({ policy: { [kind]: choice } })}>
+        Retry with {choice.provider}
+      </Button>
+    </div>
+  );
+}
+
+function JobRow({ job, selected, onSelect, onAction, providers }) {
   const canCancel = job.status === "downloading" || job.status === "pending";
   const canRetry = job.status === "failed" || job.status === "cancelled";
   const canDelete = job.status !== "downloading";
@@ -76,17 +94,19 @@ function JobRow({ job, selected, onSelect, onAction }) {
             Cancel
           </Button>
         ) : null}
-        {canRetry ? (
-          <Button variant="tonal" onClick={() => onAction(`/api/queue/${job.id}/retry`)}>
-            Retry
-          </Button>
-        ) : null}
         {canDelete ? (
           <Button variant="text" onClick={() => onAction(`/api/queue/${job.id}`, "DELETE")}>
             Delete
           </Button>
         ) : null}
       </div>
+      {canRetry && job.type === "post" ? (
+        <RetryControls
+          job={job}
+          providers={providers}
+          onRetry={(body) => onAction(`/api/queue/${job.id}/retry`, "POST", body)}
+        />
+      ) : null}
     </article>
   );
 }
@@ -103,6 +123,7 @@ export default function LogQueue({ onQueueChanged, status }) {
   const [summary, setSummary] = useState({ counts: {} });
   const [actionError, setActionError] = useState("");
   const [queueError, setQueueError] = useState("");
+  const { options: providerOptions } = useProviderOptions();
   const terminalRef = useRef(null);
   const consoleRef = useRef(null);
 
@@ -134,15 +155,18 @@ export default function LogQueue({ onQueueChanged, status }) {
     }
   }, [selectedId]);
 
-  const runAction = async (path, method = "POST") => {
-    await requestJson(path, { method }, "Queue action failed");
+  const runAction = async (path, method = "POST", body) => {
+    await requestJson(path, {
+      method,
+      ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    }, "Queue action failed");
     setActionError("");
     if (method === "DELETE") setSelectedJob(null);
     await fetchQueue();
     onQueueChanged?.();
   };
 
-  const handleAction = (path, method = "POST") => {
+  const handleAction = (path, method = "POST", body) => {
     if (method === "DELETE" || path.endsWith("/cancel")) {
       const clearing = path.endsWith("/history/completed");
       const cancelling = path.endsWith("/cancel");
@@ -155,7 +179,7 @@ export default function LogQueue({ onQueueChanged, status }) {
       });
       return;
     }
-    runAction(path, method).catch((err) => setActionError(err.message));
+    runAction(path, method, body).catch((err) => setActionError(err.message));
   };
 
   usePolling(fetchQueue, activeJobs.length > 0 ? 3000 : 10000);
@@ -219,7 +243,6 @@ export default function LogQueue({ onQueueChanged, status }) {
           <option value="">All types</option>
           <option value="channel">Channels</option>
           <option value="post">Downloads</option>
-          <option value="gallery-dl">gallery-dl</option>
         </select>
         <Button variant="tonal" icon={state.isPaused ? "play_arrow" : "pause"} onClick={() => handleAction(state.isPaused ? "/api/queue/resume" : "/api/queue/pause")}>
           {state.isPaused ? "Resume queue" : "Pause queue"}
@@ -246,6 +269,7 @@ export default function LogQueue({ onQueueChanged, status }) {
                   selected={selectedJob?.id === job.id}
                   onSelect={setSelectedJob}
                   onAction={handleAction}
+                  providers={providerOptions}
                 />
               ))}
             </div>
@@ -266,6 +290,7 @@ export default function LogQueue({ onQueueChanged, status }) {
                   selected={selectedJob?.id === job.id}
                   onSelect={setSelectedJob}
                   onAction={handleAction}
+                  providers={providerOptions}
                 />
               ))}
             </div>

@@ -1,13 +1,20 @@
 import { asyncRoute } from '../middleware/async-handler.js';
-import { parseSourceParam, parseSourcesBody, requireBodyString } from '../validation.js';
+import {
+  ApiError,
+  parseDownloadPolicy,
+  parseSourceParam,
+  parseSourcesBody,
+  requireBodyString,
+} from '../validation.js';
 
 /**
  * Channel routes.
  * @param {import('express').Router} router
  * @param {ReturnType<import('../channels.js').createMonitoredProfiles>} monitoredProfiles
  * @param {Object} queue
+ * @param {ReturnType<import('../providers/index.js').createProviderRegistry>} providers
  */
-export const createChannelRoutes = (router, monitoredProfiles, queue) => {
+export const createChannelRoutes = (router, monitoredProfiles, queue, providers) => {
   router.get(
     '/',
     asyncRoute(async (req, res) => {
@@ -15,13 +22,15 @@ export const createChannelRoutes = (router, monitoredProfiles, queue) => {
     }),
   );
 
-  // Body: { url, sources?: ('profile'|'likes')[] }. Defaults to ['profile'].
+  // Body: { url, sources?: ('profile'|'likes')[], policy?: {video?, photo?} }.
+  // Sources default to ['profile']; the policy defaults to the registry defaults.
   router.post(
     '/',
     asyncRoute(async (req, res) => {
       const url = requireBodyString(req.body, 'url');
       const sources = parseSourcesBody(req.body?.sources);
-      const channel = await monitoredProfiles.monitorProfile(url, sources);
+      const policy = parseDownloadPolicy(req.body?.policy, providers.supportsKind);
+      const channel = await monitoredProfiles.monitorProfile(url, sources, policy);
       const jobs = [];
       for (const source of channel.sources) {
         jobs.push(
@@ -40,6 +49,22 @@ export const createChannelRoutes = (router, monitoredProfiles, queue) => {
         sources: channel.sources.map((source) => source.source),
         jobs,
         job: jobs[0],
+      });
+    }),
+  );
+
+  // Body: { policy: {video?: {provider?, fallback?}, photo?: {...}} }. Only the
+  // kinds sent change. Posts scanned from now on use the new policy.
+  router.put(
+    '/:id/download-policy',
+    asyncRoute(async (req, res) => {
+      const policy = parseDownloadPolicy(req.body?.policy, providers.supportsKind);
+      if (!policy) throw new ApiError(400, 'INVALID_BODY', 'policy is required');
+      const stored = await monitoredProfiles.setDownloadPolicy(req.params.id, policy);
+      res.json({
+        message: `Download policy saved for ${req.params.id}`,
+        channelId: req.params.id,
+        policy: stored,
       });
     }),
   );

@@ -26,9 +26,11 @@ React presentation
   |                            |                    |
 Download Queue         Monitored Profiles     Archive Catalog
   |                            |                    |
-Acquisition adapters      file + SQLite       SQLite + filesystem
+Acquisition            file + SQLite       SQLite + filesystem
   |
-yt-dlp / gallery-dl / HTTP / ffmpeg
+Provider registry: yt-dlp / musicaldown / gallery-dl
+  |
+ffmpeg (thumbnails)
 ```
 
 `backend/index.js` is the composition root. It creates concrete modules and
@@ -51,8 +53,8 @@ The Download Queue owns:
 - retry classification and delayed wake-up;
 - progress and log persistence;
 - cancellation of active child processes;
-- conversion of profile scans into post jobs;
-- dispatch to Acquisition.
+- conversion of profile scans into post jobs, copying the profile's Download Policy onto each new post job;
+- dispatch to Acquisition, with each post job's Download Policy.
 
 Routes, status checks, and the profile monitor use the queue interface. They do
 not receive database helper functions.
@@ -65,19 +67,31 @@ through the real queue interface.
 
 Files:
 
-- `backend/downloader.js`
-- `backend/yt-dlp-options.js`
-- `backend/thumbnails.js`
+- `backend/acquisition.js`: orchestration and the Fallback chain
+- `backend/commit-download.js`: the shared commit step and archive layout
+- `backend/providers/index.js`: the Provider registry
+- `backend/providers/{ytdlp,musicaldown,gallery-dl}.js`: Provider adapters
+- `backend/providers/shared.js`, `backend/providers/vsco.js`: process and VSCO helpers used by adapters
+- `backend/download-policy.js`: the per-kind policy shape and its defaults
+- `backend/media-kind.js`: URL kind detection and the policy column a URL uses
+- `backend/identity.js`: URL-first post identity
+- `backend/downloader.js`: profile scans (yt-dlp)
+- `backend/yt-dlp-options.js`, `backend/musicaldown.js`, `backend/thumbnails.js`
 
-The queue receives only the three acquisition operations it needs: profile
-scan, normal media download, and gallery download. `backend/index.js` wires
-those concrete operations directly from `downloader.js`; no pass-through
-facade sits between the queue and the implementation. Provider parsing, child
-processes, fallback logic, naming, and normalized results retain locality in
-the downloader.
+The queue receives two acquisition operations: profile scan and post download.
+`backend/index.js` builds the acquisition from the default registry and passes
+`downloadPost` to the queue. Acquisition runs the duplicate check, detects the
+kind from the URL, picks that kind's Download Policy, and builds the Fallback
+chain. Each attempt runs in its own staging directory under
+`DOWNLOADS_DIR/.staging`. The first successful attempt goes through the shared
+commit step, which moves its files into the archive layout, sets dates and
+thumbnails, and saves the catalog row. Staging directories are removed on every
+outcome.
 
-External tools are real adapters. The queue can substitute them in tests
-without mocking internal queue behavior.
+Providers are the seam, recorded in
+[ADR-0002](adr/0002-provider-acquisition-seam.md). Each adapter declares its
+kinds and URL support, so the form, the policy validation, and the chain read
+one declaration. Profile scans stay on yt-dlp and do not use the seam.
 
 ### Monitored Profiles
 
@@ -88,7 +102,9 @@ Files:
 - `backend/routes/channel-routes.js`
 
 This module owns profile mutations, Profile Reconciliation, monitor timing,
-last-scan updates, and requests to the Download Queue.
+last-scan updates, requests to the Download Queue, and each profile's Download
+Policy. The policy is stored in SQLite only. `channels.txt` holds URLs and
+nothing else.
 
 `channels.txt` and SQLite are intentionally both operational state. The policy
 is recorded in [ADR-0001](docs/adr/0001-dual-profile-state.md).
@@ -145,11 +161,13 @@ overrides.
 
 The interface is the primary test surface:
 
-- Download Queue lifecycle: `backend/download-queue.test.js`
+- Download Queue lifecycle: `backend/download-queue.test.js`, including profile policy copying and retry overrides
+- Acquisition chain, fallback, staging, and commit: `backend/acquisition.test.js`
+- Provider registry declarations: `backend/providers/registry.test.js`
 - Monitored Profile reconciliation: `backend/channels.test.js`
 - Archive Catalog row/file invariant: `backend/archive-catalog.test.js`
 - SQL implementation: `backend/tests/repositories/*`
-- identity, validation, naming, migration, tool options: focused module tests
+- identity, kind detection, policy, validation, naming, migration, tool options: focused module tests
 - frontend: production build plus browser smoke/interaction checks
 
 ## Change Rules

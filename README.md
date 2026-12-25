@@ -20,7 +20,10 @@ TikTok Archiver is a self-hosted media archive for TikTok profiles, individual v
 |   |-- index.js        # Composition root and Express adapters
 |   |-- database.js     # SQLite adapter, migrations, and database healing
 |   |-- download-queue.js # Queue lifecycle, retries, cancellation, and dispatch
-|   |-- downloader.js   # yt-dlp, gallery-dl, direct HTTP, and persistence
+|   |-- acquisition.js  # Duplicate check, provider fallback chain, staging, and commit
+|   |-- commit-download.js # Shared archive layout, dates, thumbnails, and catalog save
+|   |-- providers/      # Provider registry: ytdlp, musicaldown, and gallery-dl adapters
+|   |-- downloader.js   # yt-dlp profile scans
 |   |-- channels.js     # Monitored Profiles reconciliation and scheduling
 |   |-- archive-catalog.js # Catalog-to-filesystem invariant and maintenance
 |   |-- validation.js   # API query/body parsing and standardized errors
@@ -200,7 +203,9 @@ to that profile even when reset. **Back to profiles** returns to the list.
 
 ### Download
 
-The Download tab queues a single media URL. Auto mode turns TikTok profile URLs into `channel` jobs and downloads other media with `yt-dlp`, falling back to `gallery-dl` when needed. Selecting `gallery-dl` queues an explicit `gallery-dl` job for any HTTP or HTTPS URL supported by gallery-dl. Downloaded galleries appear in the archive for viewing and per-file downloads.
+The Download tab queues a single media URL with a provider choice for each kind. The Video column (default `ytdlp`) handles videos and any link without a `/photo/` path. The Photo column (default `gallery-dl`) handles TikTok `/photo/` posts. Each column has a fallback checkbox, on by default: when a provider fails, the next provider that supports the link is tried, and the job log shows progress such as `Trying gallery-dl (2/3)...`. With fallback off, the first provider's error ends the job and you can retry with another provider from the queue. TikTok profile URLs still become `channel` jobs.
+
+Each monitored profile has the same Video and Photo provider choices in the Profiles tab. New posts from a profile's scans use its choices, and queued posts keep the choices they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
 
 ### Cookies
 
@@ -218,18 +223,20 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 | --- | --- | --- |
 | `GET` | `/api/channels` | List channels with archive counts |
 | `GET` | `/api/status` | Server, queue, monitor, tool, and storage status |
-| `POST` | `/api/channels` | Add or reactivate a monitored profile |
+| `POST` | `/api/channels` | Add or reactivate a monitored profile; accepts optional `policy` |
+| `PUT` | `/api/channels/:id/download-policy` | Set the Video or Photo provider policy for a monitored profile |
 | `DELETE` | `/api/channels/:id` | Stop monitoring a profile |
 | `GET` | `/api/posts` | List archived posts with pagination and filters |
 | `GET` | `/api/posts/random` | Pick one random post matching the supplied filters |
 | `GET` | `/api/posts/:id` | Get post details and downloaded media file list |
 | `GET` | `/api/posts/:id/download` | Download one post media file |
 | `GET` | `/api/posts/:id/files/:index/download` | Download one file from a gallery-style archive item |
-| `POST` | `/api/download-url` | Queue an arbitrary TikTok profile or media URL; accepts optional `downloader: "auto"` or `"gallery-dl"` |
+| `POST` | `/api/download-url` | Queue an arbitrary TikTok profile or media URL; accepts optional per-kind `policy` |
+| `GET` | `/api/providers` | List download providers, optionally filtered with `?kind=video` or `?kind=photo` |
 | `GET` | `/api/queue` | List active and recent jobs |
 | `GET` | `/api/queue/:id/logs` | Read a job log |
 | `POST` | `/api/queue/:id/cancel` | Cancel a pending or active job |
-| `POST` | `/api/queue/:id/retry` | Requeue a failed or cancelled job |
+| `POST` | `/api/queue/:id/retry` | Requeue a failed or cancelled job; accepts optional `policy` to change its provider |
 | `DELETE` | `/api/queue/:id` | Delete a non-active queue entry |
 | `POST` | `/api/queue/pause` | Pause queue processing |
 | `POST` | `/api/queue/resume` | Resume queue processing |

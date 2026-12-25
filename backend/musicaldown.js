@@ -157,7 +157,7 @@ const spawnBuffer = (command, args, timeoutMs) =>
 
 const isMissingCurlCffi = (message) => /curl_cffi|No module named/i.test(message);
 
-// Tries python3 first, then uv (same order as the VSCO helper in downloader.js).
+// Tries python3 first, then uv (same order as the VSCO helper in providers/vsco.js).
 const runCurlCffi = async (args) => {
   const attempts = [
     ['python3', ['-c', MUSICALDOWN_SCRIPT, ...args]],

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createArchiveDirectory } from './archive-naming.js';
 import { detectUrlType, normalizeProfileUrl, profileSourceFromUrl } from './identity.js';
-import { resolveMediaKind } from './downloader.js';
+import { resolveMediaKind } from './media-kind.js';
 import { parsePostsQuery, parseSourceParam, parseSourcesBody } from './validation.js';
 
 test('liked URLs keep their /liked suffix and map to the likes source', () => {

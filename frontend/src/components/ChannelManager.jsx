@@ -6,13 +6,21 @@ import Alert from "./ui/Alert";
 import EmptyState from "./ui/EmptyState";
 import Icon from "./ui/Icon";
 import { Field } from "./ui/Field";
+import ProviderPicker from "./ProviderPicker";
 import { requestJson } from "../utils/api";
+import { DEFAULT_DOWNLOAD_POLICY } from "../utils/downloadPolicy";
 import { formatDateTime } from "../utils/format";
 import { displaySource, getAvatarTone } from "../utils/media";
+import { useProviderOptions } from "../utils/providers";
 
 const SOURCES = [
   { value: "profile", label: "Profile" },
   { value: "likes", label: "Likes" },
+];
+
+const POLICY_KINDS = [
+  { value: "video", label: "Video" },
+  { value: "photo", label: "Photo" },
 ];
 
 const sourceLabel = (value) => SOURCES.find((source) => source.value === value)?.label || value;
@@ -27,6 +35,8 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [urlError, setUrlError] = useState("");
+  const [policySavingId, setPolicySavingId] = useState("");
+  const { options: providerOptions } = useProviderOptions();
   const selectedChannel = channels.find((channel) => channel.id === profileId);
   const selectedSources = SOURCES.map((source) => source.value).filter((value) => newSources[value]);
   const archiveSection = useRef(null);
@@ -111,6 +121,26 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
       await fetchChannels();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handlePolicyChange = async (channel, kind, value) => {
+    setError("");
+    setMessage("");
+    setPolicySavingId(channel.id);
+    try {
+      await requestJson(`/api/channels/${encodeURIComponent(channel.id)}/download-policy`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ policy: { [kind]: value } }),
+      }, "Failed to save download policy");
+      const label = POLICY_KINDS.find((item) => item.value === kind)?.label.toLowerCase();
+      setMessage(`${channel.id} ${label} posts will use ${value.provider}${value.fallback ? " with fallback" : ""}.`);
+      await fetchChannels();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPolicySavingId("");
     }
   };
 
@@ -305,6 +335,21 @@ export default function ChannelManager({ profileId, onOpenProfile, onCloseProfil
                         Start {sourceLabel(item.source).toLowerCase()}
                       </Button>
                     )))}
+                  </div>
+                  <div className="profile-policy" role="group" aria-label={`Download providers for @${chan.username}`}>
+                    {POLICY_KINDS.map((kind) => (
+                      <section key={kind.value} className="policy-column policy-column-compact">
+                        <h3>{kind.label} posts</h3>
+                        <ProviderPicker
+                          idPrefix={`profile-${chan.id}-${kind.value}`}
+                          label={`${kind.label} provider`}
+                          providers={providerOptions[kind.value]}
+                          value={chan.download_policy?.[kind.value] || DEFAULT_DOWNLOAD_POLICY[kind.value]}
+                          onChange={(value) => handlePolicyChange(chan, kind.value, value)}
+                          disabled={policySavingId === chan.id}
+                        />
+                      </section>
+                    ))}
                   </div>
                 </article>
               ))}

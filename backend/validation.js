@@ -1,3 +1,5 @@
+import { DOWNLOAD_KINDS } from './download-policy.js';
+
 export class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -25,13 +27,46 @@ export const requireBodyString = (body, field) => {
   return value.trim();
 };
 
-export const parseDownloaderChoice = (value) => {
-  const downloader = String(value || 'auto').trim();
-  const allowedDownloaders = new Set(['auto', 'gallery-dl']);
-  if (!allowedDownloaders.has(downloader)) {
-    throw new ApiError(400, 'INVALID_BODY', 'downloader is not supported');
+/**
+ * Per-kind provider policy from a request body: { video?: {provider?, fallback?},
+ * photo?: {...} }. Returns only the fields the caller sent, or undefined when no
+ * policy was sent. Defaults are applied later by resolveDownloadPolicy.
+ *
+ * @param {unknown} value
+ * @param {(providerId: string, kind: string) => boolean} supportsKind
+ */
+export const parseDownloadPolicy = (value, supportsKind) => {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError(400, 'INVALID_BODY', 'policy must be an object');
   }
-  return downloader;
+
+  const policy = {};
+  for (const [kind, entry] of Object.entries(value)) {
+    if (!DOWNLOAD_KINDS.includes(kind)) {
+      throw new ApiError(400, 'INVALID_BODY', 'policy kinds must be video or photo');
+    }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new ApiError(400, 'INVALID_BODY', `policy.${kind} must be an object`);
+    }
+
+    const choice = {};
+    if (entry.provider !== undefined) {
+      const provider = String(entry.provider).trim();
+      if (!supportsKind(provider, kind)) {
+        throw new ApiError(400, 'INVALID_BODY', `${provider} cannot download ${kind} posts`);
+      }
+      choice.provider = provider;
+    }
+    if (entry.fallback !== undefined) {
+      if (typeof entry.fallback !== 'boolean') {
+        throw new ApiError(400, 'INVALID_BODY', `policy.${kind}.fallback must be true or false`);
+      }
+      choice.fallback = entry.fallback;
+    }
+    policy[kind] = choice;
+  }
+  return policy;
 };
 
 export const parseId = (value, name = 'id') => {
@@ -120,7 +155,7 @@ export const parseQueueQuery = (query) => {
   const status = String(query.status || '').trim();
   const type = String(query.type || '').trim();
   const allowedStatuses = new Set(['', 'pending', 'downloading', 'completed', 'failed', 'cancelled']);
-  const allowedTypes = new Set(['', 'channel', 'post', 'gallery-dl']);
+  const allowedTypes = new Set(['', 'channel', 'post']);
 
   if (!allowedStatuses.has(status)) {
     throw new ApiError(400, 'INVALID_QUERY', 'status is not supported');
