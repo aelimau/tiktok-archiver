@@ -243,3 +243,21 @@
     flex: 1;
   }
 }
+
+.job-retry {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.job-retry .provider-picker {
+  flex: 1 1 240px;
+}
+
+.job-retry .btn {
+  flex: 0 0 auto;
+}

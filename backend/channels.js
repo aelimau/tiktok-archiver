@@ -1,11 +1,18 @@
 import fs from 'fs';
 import path from 'path';
 import { database as defaultDatabase } from './database.js';
+import {
+  mergeDownloadPolicy,
+  readStoredPolicy,
+  resolveDownloadPolicy,
+  serializeDownloadPolicy,
+} from './download-policy.js';
 import { normalizeProfileUrl, profileSourceFromUrl, requireTikTokUsername } from './identity.js';
 import { logger } from './logger.js';
 import { ApiError } from './validation.js';
 import {
   getChannelById,
+  setChannelDownloadPolicy,
   upsertChannel,
   updateLastChecked,
   updateChannelUrl,
@@ -143,6 +150,7 @@ export const createMonitoredProfiles = ({
       const baseUrl = baseProfileUrl(channel.url);
       return {
         ...channel,
+        download_policy: resolveDownloadPolicy(readStoredPolicy(channel.download_policy)),
         sources: SOURCE_NAMES.map((source) => {
           const row = sources.find(
             (item) => item.channel_id === channel.id && item.source === source,
@@ -163,12 +171,29 @@ export const createMonitoredProfiles = ({
   };
 
   /**
+   * Set the provider policy that posts from this profile are downloaded with.
+   * Only the kinds in `policy` change; the rest keep their current choice.
+   * @param {string} id
+   * @param {object} policy - partial { video?, photo? } from validation
+   * @returns {Promise<{video: object, photo: object}>} the full policy now stored
+   */
+  const setDownloadPolicy = async (id, policy) => {
+    const channel = await getChannelById(get, id);
+    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Channel not found');
+    const current = resolveDownloadPolicy(readStoredPolicy(channel.download_policy));
+    const next = mergeDownloadPolicy(current, policy);
+    await setChannelDownloadPolicy(run, id, serializeDownloadPolicy(next));
+    return next;
+  };
+
+  /**
    * Start monitoring a profile for the given sources.
    * @param {string} input - profile URL or @handle (a /liked URL also adds 'likes')
    * @param {string[]} [sources=['profile']]
+   * @param {object} [policy] - optional partial provider policy for the profile
    * @returns {Promise<{id: string, url: string, sources: Array<{source: string, url: string}>}>}
    */
-  const monitorProfile = async (input, sources = ['profile']) => {
+  const monitorProfile = async (input, sources = ['profile'], policy) => {
     const url = normalizeProfileUrl(input);
     const id = requireTikTokUsername(url);
     const base = baseProfileUrl(url);
@@ -200,6 +225,7 @@ export const createMonitoredProfiles = ({
       });
       monitoredSources.push({ source, url: sourceUrl });
     }
+    if (policy) await setDownloadPolicy(id, policy);
     await refreshChannelMonitored(run, id);
     await syncToFile();
     return { id, url: base, sources: monitoredSources };
@@ -282,6 +308,7 @@ export const createMonitoredProfiles = ({
     syncToFile,
     listChannels,
     monitorProfile,
+    setDownloadPolicy,
     startSource,
     stopMonitoring,
     runMonitor,

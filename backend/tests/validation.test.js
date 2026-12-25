@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ApiError,
-  parseDownloaderChoice,
+  parseDownloadPolicy,
   parseId,
   parsePostsQuery,
   parseQueueQuery,
@@ -20,13 +20,28 @@ test('requireBodyString rejects missing or blank fields', () => {
   );
 });
 
-test('parseDownloaderChoice defaults to auto and validates supported downloaders', () => {
-  assert.equal(parseDownloaderChoice(undefined), 'auto');
-  assert.equal(parseDownloaderChoice('gallery-dl'), 'gallery-dl');
+const kindsServedBy = { ytdlp: ['video'], musicaldown: ['video', 'photo'], 'gallery-dl': ['video', 'photo'] };
+const supportsKind = (provider, kind) => kindsServedBy[provider]?.includes(kind) === true;
+
+test('parseDownloadPolicy returns only the sent fields and validates provider and kind', () => {
+  assert.equal(parseDownloadPolicy(undefined, supportsKind), undefined);
+  assert.deepEqual(parseDownloadPolicy({ photo: { provider: 'musicaldown' } }, supportsKind), {
+    photo: { provider: 'musicaldown' },
+  });
+  assert.deepEqual(parseDownloadPolicy({ video: { fallback: false } }, supportsKind), {
+    video: { fallback: false },
+  });
   assert.throws(
-    () => parseDownloaderChoice('yt-dlp'),
+    () => parseDownloadPolicy({ video: { provider: 'nope' } }, supportsKind),
     (error) => error instanceof ApiError && error.status === 400 && error.code === 'INVALID_BODY'
   );
+  assert.throws(
+    () => parseDownloadPolicy({ photo: { provider: 'ytdlp' } }, supportsKind),
+    /ytdlp cannot download photo posts/
+  );
+  assert.throws(() => parseDownloadPolicy({ gif: {} }, supportsKind), /video or photo/);
+  assert.throws(() => parseDownloadPolicy({ video: { fallback: 'yes' } }, supportsKind), /true or false/);
+  assert.throws(() => parseDownloadPolicy('ytdlp', supportsKind), /must be an object/);
 });
 
 test('parseId accepts only positive integer ids', () => {
@@ -105,10 +120,14 @@ test('parsePostsQuery rejects out-of-bounds pagination and unsupported filters',
 
 test('parseQueueQuery accepts supported status and type filters', () => {
   assert.deepEqual(parseQueueQuery({}), { status: '', type: '' });
-  assert.deepEqual(parseQueueQuery({ status: 'failed', type: 'gallery-dl' }), {
+  assert.deepEqual(parseQueueQuery({ status: 'failed', type: 'post' }), {
     status: 'failed',
-    type: 'gallery-dl'
+    type: 'post'
   });
+  assert.throws(
+    () => parseQueueQuery({ type: 'gallery-dl' }),
+    (error) => error instanceof ApiError && error.status === 400 && error.code === 'INVALID_QUERY'
+  );
 });
 
 test('parseQueueQuery rejects unsupported status and type filters', () => {

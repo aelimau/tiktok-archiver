@@ -178,6 +178,7 @@ export const createArchiveCatalog = ({ database, downloadsDir }) => {
     const knownPaths = rows.map((row) => row.file_path);
     return collectMediaFiles(downloadsDir).flatMap((file) => {
       const relative = toWebPathRelative(path.relative(downloadsDir, file));
+      if (relative.startsWith('.staging/')) return [];
       if (knownPaths.some((known) => relative === known || relative.startsWith(`${known}/`))) {
         return [];
       }

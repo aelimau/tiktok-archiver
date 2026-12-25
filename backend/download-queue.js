@@ -1,7 +1,14 @@
+import {
+  mergeDownloadPolicy,
+  readStoredPolicy,
+  resolveDownloadPolicy,
+  serializeDownloadPolicy,
+} from './download-policy.js';
 import { logger } from './logger.js';
+import { settingsKindFor } from './media-kind.js';
 import { ApiError } from './validation.js';
 import { profileSourceFromUrl, requireTikTokUsername } from './identity.js';
-import { linkPostSource } from './repositories/channel-repository.js';
+import { getChannelById, linkPostSource } from './repositories/channel-repository.js';
 import * as jobs from './repositories/job-repository.js';
 import { getPostById } from './repositories/post-repository.js';
 
@@ -31,11 +38,12 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     retryTimer = null;
   };
 
-  const jobTypeLabel = (type) => {
-    if (type === 'channel') return 'profile scan';
-    if (type === 'gallery-dl') return 'gallery-dl download';
-    return 'download';
-  };
+  const jobTypeLabel = (type) => (type === 'channel' ? 'profile scan' : 'download');
+
+  const withKind = (job) => ({
+    ...job,
+    kind: settingsKindFor(job.url, job.media_kind === 'slideshow' ? 'slideshow' : undefined),
+  });
 
   const scheduleNextRun = async () => {
     clearRetryTimer();
@@ -78,11 +86,15 @@ export const createDownloadQueue = ({ database, acquisition }) => {
 
   const summary = () => jobs.getQueueSummary(all);
 
-  const list = async (filters = {}) => ({
-    ...(await jobs.listJobs(all, filters)),
-    state: state(),
-    summary: await summary(),
-  });
+  const list = async (filters = {}) => {
+    const listed = await jobs.listJobs(all, filters);
+    return {
+      active: listed.active.map(withKind),
+      history: listed.history.map(withKind),
+      state: state(),
+      summary: await summary(),
+    };
+  };
 
   const logs = async (jobId) => {
     try {
@@ -125,10 +137,15 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     );
   };
 
-  const retry = async (jobId) => {
+  const retry = async (jobId, { policy } = {}) => {
     const job = await jobs.getJobById(get, jobId);
     if (!job) throw new ApiError(404, 'NOT_FOUND', 'Job not found');
-    await jobs.retryJob(run, jobId);
+    const downloadPolicy = policy
+      ? serializeDownloadPolicy(
+          mergeDownloadPolicy(resolveDownloadPolicy(readStoredPolicy(job.download_policy)), policy),
+        )
+      : null;
+    await jobs.retryJob(run, jobId, downloadPolicy);
     await jobs.updateJobStatus(
       run,
       jobId,
@@ -173,6 +190,11 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       `Found ${entries.length} posts. Checking for new downloads...`,
     );
 
+    // New posts take the profile's provider policy. Without one they take the
+    // scan job's policy, then the registry defaults.
+    const profile = await getChannelById(get, owner);
+    const postPolicy = profile?.download_policy ?? job.download_policy ?? null;
+
     let newPostsCount = 0;
     for (const entry of entries) {
       if (!entry.id) continue;
@@ -189,6 +211,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
         channelId: owner,
         source,
         mediaKind: entry.media_kind || null,
+        downloadPolicy: postPolicy,
       });
       if (queued.created || queued.requeued) newPostsCount += 1;
     }
@@ -205,11 +228,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
   };
 
   const processMedia = async (job) => {
-    const download =
-      job.type === 'gallery-dl'
-        ? acquisition.downloadGallery
-        : acquisition.downloadPost;
-    const post = await download(
+    const post = await acquisition.downloadPost(
       job.url,
       (progress, statusText) =>
         jobs.updateJobStatus(
@@ -224,6 +243,9 @@ export const createDownloadQueue = ({ database, acquisition }) => {
         owner: job.channel_id || undefined,
         source: job.source || undefined,
         mediaKind: job.media_kind || undefined,
+        policy: readStoredPolicy(job.download_policy),
+        isCancelled: async () =>
+          (await jobs.getJobById(get, job.id))?.status === 'cancelled',
       },
     );
     // Record which profile source shows this post. Manual downloads belong to
@@ -242,9 +264,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
   };
   const processJob = async (job) => {
     if (job.type === 'channel') return processChannel(job);
-    if (job.type === 'post' || job.type === 'gallery-dl') {
-      return processMedia(job);
-    }
+    if (job.type === 'post') return processMedia(job);
     throw new ApiError(
       400,
       'INVALID_JOB_TYPE',

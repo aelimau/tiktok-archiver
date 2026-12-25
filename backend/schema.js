@@ -30,7 +30,7 @@
 
 /**
  * @typedef {'pending'|'downloading'|'completed'|'failed'|'cancelled'} JobStatus
- * @typedef {'channel'|'post'|'gallery-dl'} JobType
+ * @typedef {'channel'|'post'} JobType
  */
 
 /**
@@ -50,6 +50,7 @@
  * @property {string|null} next_attempt_at
  * @property {string|null} last_error_class
  * @property {string|null} cancelled_at
+ * @property {string|null} download_policy - JSON provider policy, null for defaults
  */
 
 /**

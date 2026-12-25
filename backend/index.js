@@ -4,17 +4,16 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { createDownloadQueue } from './download-queue.js';
-import {
-  downloadPost,
-  downloadWithGalleryDl,
-  scanProfile,
-} from './downloader.js';
+import { scanProfile } from './downloader.js';
+import { createAcquisition } from './acquisition.js';
 import { createMonitoredProfiles } from './channels.js';
+import { resolveDownloadPolicy, serializeDownloadPolicy } from './download-policy.js';
 import { detectUrlType } from './identity.js';
 import { getSystemStatus } from './status.js';
+import { defaultProviders } from './providers/index.js';
 import {
   ApiError,
-  parseDownloaderChoice,
+  parseDownloadPolicy,
   requireBodyString,
 } from './validation.js';
 import { logger } from './logger.js';
@@ -23,6 +22,7 @@ import { requestLogger } from './middleware/request-logger.js';
 import { globalErrorHandler } from './middleware/error-handler.js';
 import { createChannelRoutes } from './routes/channel-routes.js';
 import { createPostRoutes } from './routes/post-routes.js';
+import { createProviderRoutes } from './routes/provider-routes.js';
 import { createQueueRoutes } from './routes/queue-routes.js';
 import { createSystemRoutes } from './routes/system-routes.js';
 import { createArchiveRoutes } from './routes/archive-routes.js';
@@ -50,12 +50,17 @@ fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
 
 app.use('/media', express.static(DOWNLOADS_DIR));
 
+const acquisition = createAcquisition({
+  registry: defaultProviders,
+  catalog: archiveCatalog,
+  downloadsDir: DOWNLOADS_DIR,
+});
+
 const downloadQueue = createDownloadQueue({
   database,
   acquisition: {
     scanProfile,
-    downloadPost,
-    downloadGallery: downloadWithGalleryDl,
+    downloadPost: acquisition.downloadPost,
   },
 });
 
@@ -66,15 +71,19 @@ const monitoredProfiles = createMonitoredProfiles({
 // Mount route modules
 app.use(
   '/api/channels',
-  createChannelRoutes(express.Router(), monitoredProfiles, downloadQueue),
+  createChannelRoutes(express.Router(), monitoredProfiles, downloadQueue, defaultProviders),
 );
 app.use(
   '/api/posts',
   createPostRoutes(express.Router(), archiveCatalog),
 );
 app.use(
+  '/api/providers',
+  createProviderRoutes(express.Router(), defaultProviders),
+);
+app.use(
   '/api/queue',
-  createQueueRoutes(express.Router(), downloadQueue),
+  createQueueRoutes(express.Router(), downloadQueue, defaultProviders),
 );
 app.use(
   '/api',
@@ -99,10 +108,11 @@ app.post(
   '/api/download-url',
   asyncRoute(async (req, res) => {
     const input = requireBodyString(req.body, 'url');
-    const downloader = parseDownloaderChoice(req.body?.downloader);
+    const suppliedPolicy = parseDownloadPolicy(req.body?.policy, defaultProviders.supportsKind);
+    const policy = resolveDownloadPolicy(suppliedPolicy);
     const target = (() => {
       try {
-        return detectUrlType(input, { downloader });
+        return detectUrlType(input);
       } catch (error) {
         throw new ApiError(
           400,
@@ -111,7 +121,9 @@ app.post(
         );
       }
     })();
-    const job = await downloadQueue.enqueue(target.url, target.type);
+    const job = await downloadQueue.enqueue(target.url, target.type, {
+      downloadPolicy: suppliedPolicy ? serializeDownloadPolicy(policy) : null,
+    });
     res.status(job.created ? 201 : 200).json({
       message: job.requeued
         ? 'URL requeued for download'
@@ -119,7 +131,7 @@ app.post(
           ? 'URL added to download queue'
           : 'URL is already in the queue',
       type: target.type,
-      downloader,
+      policy,
       job,
     });
   }),

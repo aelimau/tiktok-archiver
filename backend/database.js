@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { logger } from './logger.js';
 import { extractUsername } from './identity.js';
 import { migrateNumericProfilePaths, migrateSlideshowPostPaths } from './profile-path-migration.js';
+import { migrateGalleryDlJobs } from './repositories/job-repository.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -156,6 +157,11 @@ export const initDb = async () => {
   await addColumnIfMissing('download_jobs', 'source', 'TEXT');
   await addColumnIfMissing('download_jobs', 'channel_id', 'TEXT');
   await addColumnIfMissing('download_jobs', 'media_kind', 'TEXT');
+  // Per-kind provider policy as JSON. NULL means the registry defaults apply.
+  await addColumnIfMissing('download_jobs', 'download_policy', 'TEXT');
+  // Per-profile provider policy, SQLite only. channels.txt never carries it.
+  await addColumnIfMissing('channels', 'download_policy', 'TEXT');
+  await migrateGalleryDlJobs(dbRun);
 
   // One row per monitored profile source ('profile' or 'likes').
   await dbRun(`

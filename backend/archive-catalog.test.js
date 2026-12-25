@@ -16,6 +16,8 @@ test('archive catalog keeps row and media-file behavior behind one interface', a
   fs.writeFileSync(path.join(downloadsDir, '@alice', 'post.jpg'), 'image');
   fs.writeFileSync(path.join(downloadsDir, '@alice', 'video.mp4'), 'video');
   fs.writeFileSync(path.join(downloadsDir, '@alice', 'orphan.jpg'), 'orphan');
+  fs.mkdirSync(path.join(downloadsDir, '.staging', 'in-flight'), { recursive: true });
+  fs.writeFileSync(path.join(downloadsDir, '.staging', 'in-flight', 'partial.jpg'), 'partial');
 
   const database = createTestDatabase();
   await createCatalogSchema(database);

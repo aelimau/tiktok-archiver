@@ -25,7 +25,6 @@ const setup = async (acquisition) => {
     database,
     acquisition: {
       scanProfile: async () => [],
-      downloadGallery: async () => {},
       downloadPost: async () => {},
       ...acquisition,
     },

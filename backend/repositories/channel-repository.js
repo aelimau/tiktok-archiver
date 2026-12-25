@@ -73,6 +73,16 @@ export const updateChannelUrl = (dbRun, id, url) =>
   ]);
 
 /**
+ * Store a profile's serialized provider policy. Posts queued by its scans copy it.
+ * @param {Function} dbRun
+ * @param {string} id
+ * @param {string} downloadPolicy - JSON
+ * @returns {Promise<void>}
+ */
+export const setChannelDownloadPolicy = (dbRun, id, downloadPolicy) =>
+  dbRun('UPDATE channels SET download_policy = ? WHERE id = ?', [downloadPolicy, id]);
+
+/**
  * Update the last_checked_at timestamp for a channel.
  * @param {Function} dbRun
  * @param {string} id

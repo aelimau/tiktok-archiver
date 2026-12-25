@@ -23,16 +23,41 @@ finds orphan files, and performs catalog maintenance.
 
 ## Acquisition
 
-The process of discovering or downloading remote media. Acquisition uses
-external adapters for `yt-dlp`, `gallery-dl`, direct HTTP, and `ffmpeg`.
+The process of discovering or downloading remote media. Profile scans use
+`yt-dlp`. Post downloads go through a Provider and its Fallback chain, and
+`ffmpeg` generates video thumbnails.
+
+## Provider
+
+A download adapter that declares the media kinds it serves (`video`, `photo`)
+and whether it supports a URL. The current providers are `ytdlp`,
+`musicaldown`, and `gallery-dl`. A Provider acquires files into a staging
+directory and reports their kind and metadata. It never writes to the archive.
+
+## Fallback chain
+
+The ordered list of Providers one post download may try. The preferred Provider
+comes first. With fallback on, the other Providers that support the URL and
+kind follow in registry order. With fallback off, the chain is the preferred
+Provider alone. The first successful attempt is committed, and any failure is
+listed in the job's error.
+
+## Download Policy
+
+The per-kind choice of preferred Provider and fallback setting, for example
+`{ video: { provider: "ytdlp", fallback: true }, photo: { provider: "gallery-dl", fallback: true } }`.
+A Monitored Profile stores one, and each Download Job carries the one it was
+queued with. Missing parts use the defaults.
 
 ## Download Job
 
 A durable request for Acquisition. A Download Job is one of:
 
 - `channel`: scan a Monitored Profile and create post jobs.
-- `post`: acquire one media URL with automatic tool selection.
-- `gallery-dl`: acquire one URL explicitly through the gallery adapter.
+- `post`: acquire one media URL through its Download Policy and Fallback chain.
+
+Explicit `gallery-dl` jobs from earlier versions are now `post` jobs with a
+gallery-dl Download Policy.
 
 ## Download Queue
 

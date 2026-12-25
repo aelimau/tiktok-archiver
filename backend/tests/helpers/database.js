@@ -38,7 +38,8 @@ export const createCatalogSchema = async (database) => {
       url TEXT NOT NULL,
       created_at TEXT NOT NULL,
       last_checked_at TEXT,
-      is_monitored INTEGER DEFAULT 1
+      is_monitored INTEGER DEFAULT 1,
+      download_policy TEXT
     )
   `);
   await database.run(`
@@ -97,7 +98,8 @@ export const createQueueSchema = async (database) => {
       cancelled_at TEXT,
       channel_id TEXT,
       source TEXT,
-      media_kind TEXT
+      media_kind TEXT,
+      download_policy TEXT
     )
   `);
   await database.run(`

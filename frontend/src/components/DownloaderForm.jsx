@@ -1,16 +1,25 @@
 import React, { useState } from "react";
 import { requestJson } from "../utils/api";
+import { DEFAULT_DOWNLOAD_POLICY } from "../utils/downloadPolicy";
+import { useProviderOptions } from "../utils/providers";
 import Button from "./ui/Button";
 import Alert from "./ui/Alert";
 import { Field } from "./ui/Field";
+import ProviderPicker from "./ProviderPicker";
+
+const POLICY_COLUMNS = [
+  { kind: "video", title: "Video", hint: "TikTok videos and other video links." },
+  { kind: "photo", title: "Photo", hint: "TikTok photo posts (slideshows)." },
+];
 
 export default function DownloaderForm({ onNavigateToQueue }) {
   const [url, setUrl] = useState("");
-  const [downloader, setDownloader] = useState("auto");
+  const [policy, setPolicy] = useState(DEFAULT_DOWNLOAD_POLICY);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [urlError, setUrlError] = useState("");
+  const { options: providerOptions, error: providersError } = useProviderOptions();
 
   const handleDownload = async (e) => {
     e.preventDefault();
@@ -29,11 +38,11 @@ export default function DownloaderForm({ onNavigateToQueue }) {
       const data = await requestJson("/api/download-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim(), downloader }),
+        body: JSON.stringify({ url: url.trim(), policy }),
       }, "Failed to submit download");
 
       const jobStatus = data.job?.requeued ? "requeued" : data.job?.created ? "queued" : "already queued";
-      const jobLabel = data.type === "channel" ? "Profile scan" : data.type === "gallery-dl" ? "gallery-dl download" : "Download";
+      const jobLabel = data.type === "channel" ? "Profile scan" : "Download";
       setMessage(`${jobLabel} ${jobStatus}. Job #${data.job?.id || "pending"} is ready in the queue.`);
       setUrl("");
 
@@ -75,17 +84,22 @@ export default function DownloaderForm({ onNavigateToQueue }) {
             />
           </Field>
 
-          <fieldset className="form-group">
-            <legend className="form-label">Downloader</legend>
-            <div className="segmented-control download-mode" role="group" aria-label="Downloader">
-              <button type="button" className={downloader === "auto" ? "active" : ""} aria-pressed={downloader === "auto"} onClick={() => setDownloader("auto")} disabled={loading}>
-                Auto
-              </button>
-              <button type="button" className={downloader === "gallery-dl" ? "active" : ""} aria-pressed={downloader === "gallery-dl"} onClick={() => setDownloader("gallery-dl")} disabled={loading}>
-                gallery-dl
-              </button>
-            </div>
-          </fieldset>
+          <div className="policy-grid" role="group" aria-label="Providers by media kind">
+            {POLICY_COLUMNS.map((column) => (
+              <section key={column.kind} className="policy-column" aria-labelledby={`download-${column.kind}-title`}>
+                <h3 id={`download-${column.kind}-title`}>{column.title}</h3>
+                <p className="supporting-text">{column.hint}</p>
+                <ProviderPicker
+                  idPrefix={`download-${column.kind}`}
+                  providers={providerOptions[column.kind]}
+                  value={policy[column.kind]}
+                  onChange={(value) => setPolicy((current) => ({ ...current, [column.kind]: value }))}
+                  disabled={loading}
+                />
+              </section>
+            ))}
+          </div>
+          {providersError ? <Alert tone="error">{providersError}</Alert> : null}
 
           <Button variant="filled" type="submit" className="full-width" icon="download" loading={loading} disabled={loading}>
             {loading ? "Queueing..." : "Queue download"}
@@ -100,8 +114,8 @@ export default function DownloaderForm({ onNavigateToQueue }) {
         <h3>Accepted sources</h3>
         <ul className="tip-list">
           <li>TikTok profiles scan for new posts.</li>
-          <li>Post URLs download a single item.</li>
-          <li>gallery-dl can be selected for any HTTP URL.</li>
+          <li>Post URLs download a single item. Photo posts use the Photo column, everything else the Video column.</li>
+          <li>With fallback on, the other providers that support the link are tried in turn.</li>
           <li>Archived media appears in the Archive view.</li>
         </ul>
       </section>

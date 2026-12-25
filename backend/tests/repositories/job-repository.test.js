@@ -84,7 +84,8 @@ describe('job-repository', () => {
         cancelled_at TEXT,
         channel_id TEXT,
         source TEXT,
-        media_kind TEXT
+        media_kind TEXT,
+        download_policy TEXT
       )
     `);
     await dbRun(`
