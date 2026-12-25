@@ -1,29 +1,41 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import ConfirmDialog from './ConfirmDialog';
-import SystemOverview from './SystemOverview';
-import { usePolling } from '../utils/usePolling';
-import { requestJson } from '../utils/api';
-import { formatDateTime, formatDurationBetween } from '../utils/format';
-import { readableUrl } from '../utils/media';
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import ConfirmDialog from "./ConfirmDialog";
+import SystemOverview from "./SystemOverview";
+import Button from "./ui/Button";
+import Alert from "./ui/Alert";
+import EmptyState from "./ui/EmptyState";
+import Icon from "./ui/Icon";
+import { usePolling } from "../utils/usePolling";
+import { requestJson } from "../utils/api";
+import { formatDateTime, formatDurationBetween } from "../utils/format";
+import { readableUrl } from "../utils/media";
 
-const terminalStatuses = ['failed', 'completed', 'cancelled'];
+const terminalStatuses = ["failed", "completed", "cancelled"];
 
 const durationLabel = (job) => {
   const start = job.started_at || job.created_at;
-  return formatDurationBetween(start, job.completed_at, 'Unknown');
+  return formatDurationBetween(start, job.completed_at, "Unknown");
 };
 
 const jobStatusTone = (status) => {
-  if (status === 'downloading') return 'info';
-  if (status === 'completed') return 'ok';
-  if (status === 'failed' || status === 'cancelled') return 'danger';
-  return 'muted';
+  if (status === "downloading") return "info";
+  if (status === "completed") return "ok";
+  if (status === "failed" || status === "cancelled") return "danger";
+  return "muted";
 };
 
 const jobTypeLabel = (type) => {
-  if (type === 'channel') return 'profile scan';
-  if (type === 'gallery-dl') return 'gallery-dl';
-  return 'download';
+  if (type === "channel") return "profile scan";
+  if (type === "gallery-dl") return "gallery-dl";
+  return "download";
+};
+
+const statusIcon = (status) => {
+  if (status === "downloading") return "downloading";
+  if (status === "completed") return "check_circle";
+  if (status === "failed") return "error";
+  if (status === "cancelled") return "cancel";
+  return "schedule";
 };
 
 const countByStatus = (jobs) => jobs.reduce((counts, job) => {
@@ -32,17 +44,20 @@ const countByStatus = (jobs) => jobs.reduce((counts, job) => {
 }, {});
 
 function JobRow({ job, selected, onSelect, onAction }) {
-  const canCancel = job.status === 'downloading' || job.status === 'pending';
-  const canRetry = job.status === 'failed' || job.status === 'cancelled';
-  const canDelete = job.status !== 'downloading';
+  const canCancel = job.status === "downloading" || job.status === "pending";
+  const canRetry = job.status === "failed" || job.status === "cancelled";
+  const canDelete = job.status !== "downloading";
   const progress = job.progress || 0;
 
   return (
-    <article className={`job-item ${selected ? 'active-selection' : ''}`}>
+    <article className={`job-item ${selected ? "active-selection" : ""}`}>
       <button type="button" className="job-main" onClick={() => onSelect(job)}>
         <span className="job-title-row">
           <strong className="job-url" title={job.url}>{readableUrl(job.url)}</strong>
-          <span className={`job-status-badge ${job.status}`}>{job.status}</span>
+          <span className={`job-status-badge ${job.status}`}>
+            <Icon name={statusIcon(job.status)} size={16} />
+            {job.status}
+          </span>
         </span>
         <span className="job-subline">
           <span className={`job-type-badge ${job.type}`}>{jobTypeLabel(job.type)}</span>
@@ -53,24 +68,24 @@ function JobRow({ job, selected, onSelect, onAction }) {
         <span className="progress-bar-wrapper" aria-hidden="true">
           <span className="progress-bar-fill" style={{ width: `${progress}%` }} />
         </span>
-        {job.next_attempt_at && <span className="retry-note">Retry {formatDateTime(job.next_attempt_at)}</span>}
+        {job.next_attempt_at ? <span className="retry-note">Retry {formatDateTime(job.next_attempt_at)}</span> : null}
       </button>
       <div className="job-actions">
-        {canCancel && (
-          <button type="button" className="icon-btn danger" title="Cancel job" onClick={() => onAction(`/api/queue/${job.id}/cancel`)}>
+        {canCancel ? (
+          <Button variant="text" className="btn-danger-text" onClick={() => onAction(`/api/queue/${job.id}/cancel`)}>
             Cancel
-          </button>
-        )}
-        {canRetry && (
-          <button type="button" className="icon-btn" title="Retry job" onClick={() => onAction(`/api/queue/${job.id}/retry`)}>
+          </Button>
+        ) : null}
+        {canRetry ? (
+          <Button variant="tonal" onClick={() => onAction(`/api/queue/${job.id}/retry`)}>
             Retry
-          </button>
-        )}
-        {canDelete && (
-          <button type="button" className="icon-btn" title="Delete entry" onClick={() => onAction(`/api/queue/${job.id}`, 'DELETE')}>
+          </Button>
+        ) : null}
+        {canDelete ? (
+          <Button variant="text" onClick={() => onAction(`/api/queue/${job.id}`, "DELETE")}>
             Delete
-          </button>
-        )}
+          </Button>
+        ) : null}
       </div>
     </article>
   );
@@ -82,24 +97,25 @@ export default function LogQueue({ onQueueChanged, status }) {
   const [historyJobs, setHistoryJobs] = useState([]);
   const [state, setState] = useState({ isPaused: false });
   const [selectedJob, setSelectedJob] = useState(null);
-  const [jobLogs, setJobLogs] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
+  const [jobLogs, setJobLogs] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
   const [summary, setSummary] = useState({ counts: {} });
-  const [actionError, setActionError] = useState('');
-  const [queueError, setQueueError] = useState('');
+  const [actionError, setActionError] = useState("");
+  const [queueError, setQueueError] = useState("");
   const terminalRef = useRef(null);
+  const consoleRef = useRef(null);
 
   const fetchQueue = useCallback(async (signal) => {
     try {
       const params = new URLSearchParams({ status: statusFilter, type: typeFilter });
-      const data = await requestJson(`/api/queue?${params}`, { signal }, 'Failed to load queue');
+      const data = await requestJson(`/api/queue?${params}`, { signal }, "Failed to load queue");
       if (signal?.aborted) return;
       setActiveJobs(data.active || []);
       setHistoryJobs(data.history || []);
       setState(data.state || {});
       setSummary(data.summary || { counts: {} });
-      setQueueError('');
+      setQueueError("");
       setSelectedJob((selected) => selected
         ? [...(data.active || []), ...(data.history || [])].find((job) => job.id === selected.id) || null
         : null);
@@ -111,29 +127,29 @@ export default function LogQueue({ onQueueChanged, status }) {
   const selectedId = selectedJob?.id;
   const fetchLogs = useCallback(async (signal) => {
     try {
-      const data = await requestJson(`/api/queue/${selectedId}/logs`, { signal }, 'Failed to load job logs');
-      if (!signal.aborted) setJobLogs(data.logs || 'No log output yet.');
+      const data = await requestJson(`/api/queue/${selectedId}/logs`, { signal }, "Failed to load job logs");
+      if (!signal.aborted) setJobLogs(data.logs || "No log output yet.");
     } catch (error) {
       if (!signal.aborted) setJobLogs(error.message);
     }
   }, [selectedId]);
 
-  const runAction = async (path, method = 'POST') => {
-    await requestJson(path, { method }, 'Queue action failed');
-    setActionError('');
-    if (method === 'DELETE') setSelectedJob(null);
+  const runAction = async (path, method = "POST") => {
+    await requestJson(path, { method }, "Queue action failed");
+    setActionError("");
+    if (method === "DELETE") setSelectedJob(null);
     await fetchQueue();
     onQueueChanged?.();
   };
 
-  const handleAction = (path, method = 'POST') => {
-    if (method === 'DELETE' || path.endsWith('/cancel')) {
-      const clearing = path.endsWith('/history/completed');
-      const cancelling = path.endsWith('/cancel');
+  const handleAction = (path, method = "POST") => {
+    if (method === "DELETE" || path.endsWith("/cancel")) {
+      const clearing = path.endsWith("/history/completed");
+      const cancelling = path.endsWith("/cancel");
       setConfirmation({
-        title: clearing ? 'Clear completed history?' : cancelling ? 'Cancel this job?' : 'Delete this history entry?',
-        message: clearing ? 'Remove all completed and cancelled job entries and their logs. Archived media will be kept.' : cancelling ? 'Stop this download or remove it from the waiting queue.' : 'Remove this job entry and its logs. Archived media will be kept.',
-        label: clearing ? 'Clear completed' : cancelling ? 'Cancel job' : 'Delete entry',
+        title: clearing ? "Clear completed history?" : cancelling ? "Cancel this job?" : "Delete this history entry?",
+        message: clearing ? "Remove all completed and cancelled job entries and their logs. Archived media will be kept." : cancelling ? "Stop this download or remove it from the waiting queue." : "Remove this job entry and its logs. Archived media will be kept.",
+        label: clearing ? "Clear completed" : cancelling ? "Cancel job" : "Delete entry",
         path,
         method,
       });
@@ -143,9 +159,17 @@ export default function LogQueue({ onQueueChanged, status }) {
   };
 
   usePolling(fetchQueue, activeJobs.length > 0 ? 3000 : 10000);
-  usePolling(fetchLogs, selectedJob?.status === 'downloading' || selectedJob?.status === 'pending' ? 3000 : null, Boolean(selectedId));
+  usePolling(fetchLogs, selectedJob?.status === "downloading" || selectedJob?.status === "pending" ? 3000 : null, Boolean(selectedId));
 
-  useEffect(() => { setJobLogs(''); }, [selectedId]);
+  useEffect(() => { setJobLogs(""); }, [selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    consoleRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }, [selectedId]);
 
   useEffect(() => {
     if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
@@ -157,28 +181,38 @@ export default function LogQueue({ onQueueChanged, status }) {
 
   return (
     <div className="queue-console">
-      {confirmation && <ConfirmDialog title={confirmation.title} message={confirmation.message} confirmLabel={confirmation.label} onConfirm={() => runAction(confirmation.path, confirmation.method)} onClose={() => setConfirmation(null)} />}
+      {confirmation ? (
+        <ConfirmDialog
+          title={confirmation.title}
+          message={confirmation.message}
+          confirmLabel={confirmation.label}
+          onConfirm={() => runAction(confirmation.path, confirmation.method)}
+          onClose={() => setConfirmation(null)}
+        />
+      ) : null}
       <details className="system-details">
         <summary>System details</summary>
         <SystemOverview status={status} />
       </details>
-      {queueError && <div className="alert danger" role="alert">{queueError}</div>}
-      {actionError && <div className="alert danger" role="alert">{actionError}</div>}
+      {queueError ? <Alert tone="error">{queueError}</Alert> : null}
+      {actionError ? <Alert tone="error">{actionError}</Alert> : null}
 
       <div className="queue-summary" aria-label="Queue summary">
-        {['downloading', 'pending', 'failed', 'completed'].map((status) => (
-          <span key={status} className={`queue-summary-chip ${jobStatusTone(status)}`}>
-            <strong>{counts[status] || 0}</strong>
-            {({ downloading: 'Downloading', pending: 'Waiting', failed: 'Failed', completed: 'Completed' })[status]}
+        {["downloading", "pending", "failed", "completed"].map((item) => (
+          <span key={item} className={`queue-summary-chip ${jobStatusTone(item)}`}>
+            <strong>{counts[item] || 0}</strong>
+            {({ downloading: "Downloading", pending: "Waiting", failed: "Failed", completed: "Completed" })[item]}
           </span>
         ))}
       </div>
 
       <div className="queue-toolbar">
         <div className="segmented-control">
-          <button type="button" className={!statusFilter ? 'active' : ''} onClick={() => setStatusFilter('')}>History</button>
-          {terminalStatuses.map((status) => (
-            <button key={status} type="button" className={statusFilter === status ? 'active' : ''} onClick={() => setStatusFilter(status)}>{status[0].toUpperCase() + status.slice(1)}</button>
+          <button type="button" className={!statusFilter ? "active" : ""} onClick={() => setStatusFilter("")}>History</button>
+          {terminalStatuses.map((item) => (
+            <button key={item} type="button" className={statusFilter === item ? "active" : ""} onClick={() => setStatusFilter(item)}>
+              {item[0].toUpperCase() + item.slice(1)}
+            </button>
           ))}
         </div>
         <select className="select-input" aria-label="Activity type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
@@ -187,15 +221,15 @@ export default function LogQueue({ onQueueChanged, status }) {
           <option value="post">Downloads</option>
           <option value="gallery-dl">gallery-dl</option>
         </select>
-        <button type="button" className="btn btn-secondary" onClick={() => handleAction(state.isPaused ? '/api/queue/resume' : '/api/queue/pause')}>
-          {state.isPaused ? 'Resume queue' : 'Pause queue'}
-        </button>
-        <button type="button" className="btn btn-secondary" onClick={() => handleAction('/api/queue/history/completed', 'DELETE')}>
+        <Button variant="tonal" icon={state.isPaused ? "play_arrow" : "pause"} onClick={() => handleAction(state.isPaused ? "/api/queue/resume" : "/api/queue/pause")}>
+          {state.isPaused ? "Resume queue" : "Pause queue"}
+        </Button>
+        <Button variant="outlined" icon="delete" onClick={() => handleAction("/api/queue/history/completed", "DELETE")}>
           Clear completed
-        </button>
+        </Button>
       </div>
 
-      <div className={`queue-layout ${selectedJob ? 'with-console' : ''}`}>
+      <div className={`queue-layout ${selectedJob ? "with-console" : ""}`}>
         <div className="queue-stack">
           <section className="queue-section">
             <div className="queue-section-header">
@@ -204,7 +238,7 @@ export default function LogQueue({ onQueueChanged, status }) {
             </div>
             <div className="queue-list">
               {activeJobs.length === 0 ? (
-                <div className="empty-state compact">Nothing is running or waiting.</div>
+                <EmptyState compact icon="hourglass_empty" title="Nothing is running or waiting." />
               ) : activeJobs.map((job) => (
                 <JobRow
                   key={job.id}
@@ -224,7 +258,7 @@ export default function LogQueue({ onQueueChanged, status }) {
             </div>
             <div className="queue-list">
               {historyJobs.length === 0 ? (
-                <div className="empty-state compact">No finished jobs match this filter.</div>
+                <EmptyState compact icon="history" title="No finished jobs match this filter." />
               ) : historyJobs.map((job) => (
                 <JobRow
                   key={job.id}
@@ -238,19 +272,19 @@ export default function LogQueue({ onQueueChanged, status }) {
           </section>
         </div>
 
-        {selectedJob && (
-          <aside className="console-panel">
+        {selectedJob ? (
+          <aside className="console-panel" ref={consoleRef}>
             <div className="console-header">
               <div>
                 <strong>Job #{selectedJob.id}</strong>
                 <span>{selectedJob.status} / {selectedJob.type}</span>
               </div>
-              <button type="button" className="icon-btn" onClick={() => setSelectedJob(null)}>Close</button>
+              <Button variant="text" onClick={() => setSelectedJob(null)}>Close</Button>
             </div>
             <pre ref={terminalRef} className="terminal-panel">{jobLogs}</pre>
-            {selectedJob.error_message && <div className="alert danger" role="alert">{selectedJob.error_message}</div>}
+            {selectedJob.error_message ? <Alert tone="error">{selectedJob.error_message}</Alert> : null}
           </aside>
-        )}
+        ) : null}
       </div>
     </div>
   );

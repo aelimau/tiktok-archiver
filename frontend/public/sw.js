@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'tiktok-archiver-v1';
+const CACHE_VERSION = 'tiktok-archiver-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -6,7 +6,12 @@ const APP_SHELL = [
   '/icons/app-icon.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png'
+  '/icons/icon-maskable-512.png',
+  '/fonts/SourceSans3-Regular.ttf',
+  '/fonts/SourceSans3-Medium.ttf',
+  '/fonts/SourceSans3-SemiBold.ttf',
+  '/fonts/SourceSans3-Bold.ttf',
+  '/fonts/MaterialSymbolsRounded.ttf'
 ];
 
 self.addEventListener('install', (event) => {

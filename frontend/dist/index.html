@@ -6,16 +6,32 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0a0c10" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#f6f8f6" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="A private, self-hosted workspace for archiving and managing TikTok media." />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Archiver" />
     <title>TikTok Archiver</title>
-    <script type="module" crossorigin src="/assets/index-CjpelxTx.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DNzW8iL6.css">
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("tta-theme");
+          var preference = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+          var theme = preference === "light" || preference === "dark"
+            ? preference
+            : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.dataset.themePreference = preference;
+          document.documentElement.style.colorScheme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "dark" ? "#101413" : "#f6f8f6");
+        } catch (error) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-DY9Kw_qf.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DANcvj9Y.css">
   </head>
   <body>
     <div id="root"></div>

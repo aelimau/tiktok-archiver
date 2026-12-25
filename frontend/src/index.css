@@ -1,11 +1,8 @@
-/*
- * TikTok Archiver — Main Stylesheet
- * Imports modular CSS files. Edit individual files in src/styles/.
- */
-@import './styles/variables.css';
-@import './styles/layout.css';
-@import './styles/buttons.css';
-@import './styles/queue.css';
-@import './styles/components.css';
-@import './styles/media-viewer.css';
-@import './styles/app-shell.css';
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+@import "./styles/primitives.css";
+@import "./styles/shell.css";
+@import "./styles/pages.css";
+@import "./styles/archive.css";
+@import "./styles/queue.css";
+@import "./styles/viewer.css";

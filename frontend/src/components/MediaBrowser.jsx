@@ -4,29 +4,18 @@ import { requestJson } from '../utils/api';
 import { displaySource, fallbackThumb, isGroupedMedia, resolvePageNavigation } from '../utils/media';
 import ArchiveFilters, { PROFILE_MEDIA_TYPE_OPTIONS } from './archive/ArchiveFilters';
 import ArchiveViewer from './archive/ArchiveViewer';
+import Icon from './ui/Icon';
+import Button from './ui/Button';
+import Alert from './ui/Alert';
+import EmptyState from './ui/EmptyState';
 
 const SKELETON_ITEMS = Array.from({ length: 12 }, (_, index) => index);
 
-function MediaGlyph({ type }) {
-  if (isGroupedMedia(type)) {
-    return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <rect x="4" y="5" width="14" height="14" rx="2" />
-        <path d="m8 14 2.5-2.5 2 2 1.5-1.5 4 4M8 8.5h.01M20 8v10a3 3 0 0 1-3 3H8" />
-      </svg>
-    );
-  }
-  if (type === 'audio') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M9 18V6l10-2v12" /><circle cx="6" cy="18" r="3" /><circle cx="16" cy="16" r="3" /></svg>;
-  }
-  if (type === 'image') {
-    return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 16 3-3 2 2 3-4 4 5M8 8h.01" /></svg>;
-  }
-  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9 7 8 5-8 5V7Z" /></svg>;
-}
-
-function DownloadGlyph() {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" /></svg>;
+function mediaIcon(type) {
+  if (isGroupedMedia(type)) return 'photo_library';
+  if (type === 'audio') return 'music_note';
+  if (type === 'image') return 'image';
+  return 'play_arrow';
 }
 
 const MediaGrid = memo(function MediaGrid({ posts, density, openPost }) {
@@ -46,7 +35,7 @@ const MediaGrid = memo(function MediaGrid({ posts, density, openPost }) {
                       event.currentTarget.src = fallbackThumb(post.type);
                     }}
                   />
-                  <span className="media-open-glyph"><MediaGlyph type={post.type} /></span>
+                  <span className="media-open-glyph"><Icon name={mediaIcon(post.type)} filled /></span>
                   <span className={`media-badge ${post.type}`}>{post.type}</span>
                 </span>
                 <span className="media-info">
@@ -56,7 +45,7 @@ const MediaGrid = memo(function MediaGrid({ posts, density, openPost }) {
                 </span>
               </button>
               {!isGroupedMedia(post.type) ? (
-                <a className="card-download-btn visible" href={`/api/posts/${post.id}/download`} title="Download media" aria-label={`Download ${post.title || post.description || 'media'}`} download><DownloadGlyph /></a>
+                <a className="card-download-btn visible" href={`/api/posts/${post.id}/download`} title="Download media" aria-label={`Download ${post.title || post.description || 'media'}`} download><Icon name="download" size={20} /></a>
               ) : null}
             </article>
           ))}
@@ -295,12 +284,21 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '', sou
 
   return (
     <div className="archive-console">
-      {error ? <div className="alert danger" role="alert">{error} <button type="button" className="btn btn-secondary" onClick={() => setRefreshKey((value) => value + 1)}>Try again</button></div> : null}
+      {error ? (
+        <Alert
+          tone="error"
+          action={<Button variant="text" onClick={() => setRefreshKey((value) => value + 1)}>Try again</Button>}
+        >
+          {error}
+        </Alert>
+      ) : null}
       {randomError ? (
-        <div className="alert danger archive-random-error" role="alert">
-          <span>{randomError}</span>
-          <button type="button" className="btn btn-secondary" onClick={() => setRandomError('')}>Dismiss</button>
-        </div>
+        <Alert
+          tone="error"
+          action={<Button variant="text" onClick={() => setRandomError('')}>Dismiss</Button>}
+        >
+          {randomError}
+        </Alert>
       ) : null}
       <ArchiveFilters
         search={search}
@@ -347,24 +345,27 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '', sou
           ))}
         </div>
       ) : error && posts.length === 0 ? null : posts.length === 0 ? (
-        <div className="empty-state archive-empty-state">
-          <span className="empty-state-icon"><MediaGlyph type="video" /></span>
-          <h2>{channelId ? 'No archived media found for this profile' : 'No media found'}</h2>
+        <EmptyState
+          icon="video_library"
+          title={channelId ? 'No archived media found for this profile' : 'No media found'}
+          actions={(
+            <>
+              <Button variant="outlined" onClick={clearFilters}>Clear filters</Button>
+              {onNavigateToDownload ? <Button variant="filled" onClick={onNavigateToDownload}>Add a download</Button> : null}
+            </>
+          )}
+        >
           <p>{channelId ? 'Try clearing the filters. Downloaded posts from this profile will appear here as they are archived.' : 'Try clearing the current filters, or add a TikTok link to start filling your private archive.'}</p>
-          <div className="empty-state-actions">
-            <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear filters</button>
-            {onNavigateToDownload ? <button type="button" className="btn btn-primary" onClick={onNavigateToDownload}>Add a download</button> : null}
-          </div>
-        </div>
+        </EmptyState>
       ) : (
         <MediaGrid posts={posts} density={density} openPost={openPost} />
       )}
 
       {totalPages > 1 ? (
         <nav className="pagination-controls" aria-label="Archive pages">
-          <button className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</button>
+          <Button variant="outlined" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</Button>
           <span className="pagination-label">{page} / {totalPages}</span>
-          <button className="btn btn-secondary" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</button>
+          <Button variant="outlined" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</Button>
         </nav>
       ) : null}
 
