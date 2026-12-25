@@ -11,7 +11,6 @@ import { DEFAULT_SOURCE_PROVIDER } from './download-policy.js';
 import { profileSourceFromUrl, requireTikTokUsername, resolveIdentity } from './identity.js';
 import { getChannelSource, linkPostSource } from './repositories/channel-repository.js';
 import {
-  markUnseenLikedEntriesStale,
   upsertLikedEntries,
 } from './repositories/liked-entry-repository.js';
 import * as jobs from './repositories/job-repository.js';
@@ -43,7 +42,10 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     retryTimer = null;
   };
 
-  const jobTypeLabel = (type) => (type === 'channel' ? 'profile scan' : 'download');
+  // Scan jobs are labelled by the source they scan; older jobs without one are profile scans.
+  const SCAN_LABELS = { profile: 'profile scan', likes: 'likes scan', reposts: 'reposts scan' };
+  const jobTypeLabel = (job) =>
+    job.type === 'channel' ? SCAN_LABELS[job.source] || 'profile scan' : 'download';
 
   const withKind = (job) => ({
     ...job,
@@ -194,7 +196,6 @@ export const createDownloadQueue = ({ database, acquisition }) => {
         };
       });
     await upsertLikedEntries(run, owner, liked, seenAt);
-    await markUnseenLikedEntriesStale(run, owner, seenAt);
   };
 
   const processChannel = async (job) => {
@@ -318,7 +319,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
           job.id,
           0,
           'downloading',
-          `Started ${jobTypeLabel(job.type)} job.`,
+          `Started ${jobTypeLabel(job)} job.`,
         );
 
         try {

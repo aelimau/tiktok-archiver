@@ -224,6 +224,18 @@ export const initDb = async () => {
   await backfillSourceLinks();
   await backfillLikedEntries();
   await backfillSourceProviders();
+  await clearLikedStaleFlags();
+};
+
+// Stale marking was removed: a scan never flags entries, so any flag left by an
+// earlier version is cleared once. Rows stay; only is_stale changes.
+const CLEAR_LIKED_STALE_VERSION = '005_clear_liked_stale';
+
+const clearLikedStaleFlags = async () => {
+  if (await isMigrationApplied(CLEAR_LIKED_STALE_VERSION)) return;
+  await dbRun('UPDATE liked_entries SET is_stale = 0 WHERE is_stale = 1');
+  await markMigrationApplied(CLEAR_LIKED_STALE_VERSION);
+  logger.info('liked entries stale flags cleared');
 };
 
 // One-time migration for the profile/likes split: every existing channel gets a

@@ -107,6 +107,7 @@ test('listChannels reports both sources with their monitoring state', async (t) 
     [
       ['profile', 1, 'https://www.tiktok.com/@alice'],
       ['likes', 0, 'https://www.tiktok.com/@alice/liked'],
+      ['reposts', 0, 'https://www.tiktok.com/@alice/reposts'],
     ],
   );
 });

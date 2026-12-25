@@ -14,22 +14,27 @@ export const normalizeHandle = (input) => {
   return `@${handle}`;
 };
 
-// A trailing /liked marks the liked-videos source of a profile: /@handle/liked.
-const LIKED_PATH = /\/liked\/?(?:[?#].*)?$/i;
+// A trailing /liked or /reposts marks a non-profile source of a profile: /@handle/liked.
+const SOURCE_PATH = /\/(liked|reposts)\/?(?:[?#].*)?$/i;
+
+const SOURCE_BY_SUFFIX = { liked: 'likes', reposts: 'reposts' };
 
 /**
  * Which archive source a profile URL points at: 'likes' for /@handle/liked,
- * otherwise 'profile'.
+ * 'reposts' for /@handle/reposts, otherwise 'profile'.
  */
-export const profileSourceFromUrl = (input) =>
-  LIKED_PATH.test(String(input || '').trim()) ? 'likes' : 'profile';
+export const profileSourceFromUrl = (input) => {
+  const match = String(input || '').trim().match(SOURCE_PATH);
+  return match ? SOURCE_BY_SUFFIX[match[1].toLowerCase()] : 'profile';
+};
 
 export const normalizeProfileUrl = (input) => {
   const value = String(input || '').trim();
   if (!value) {
     throw new Error('Profile URL or handle is required');
   }
-  const suffix = LIKED_PATH.test(value) ? '/liked' : '';
+  const sourceMatch = value.match(SOURCE_PATH);
+  const suffix = sourceMatch ? `/${sourceMatch[1].toLowerCase()}` : '';
 
   if (value.startsWith('@')) {
     return `https://www.tiktok.com/${normalizeHandle(value)}${suffix}`;
@@ -153,7 +158,7 @@ export const requireTikTokUsername = (url, metadata = {}) => {
 export const detectUrlType = (input) => {
   const normalized = canonicalizeHttpUrl(input);
   const clean = normalized.split('?')[0].replace(/\/+$/, '');
-  const isProfile = isTikTokUrl(normalized) && /\/@[a-zA-Z0-9_.-]+(?:\/liked)?$/i.test(clean);
+  const isProfile = isTikTokUrl(normalized) && /\/@[a-zA-Z0-9_.-]+(?:\/(?:liked|reposts))?$/i.test(clean);
   return {
     url: normalized,
     type: isProfile ? 'channel' : 'post'

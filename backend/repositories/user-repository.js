@@ -9,7 +9,8 @@ const USER_SELECT = `
     (SELECT MAX(p.downloaded_at) FROM posts p WHERE p.channel_id = c.id) AS last_archived_at,
     (SELECT COUNT(*) FROM liked_entries l WHERE l.owner_channel_id = c.id) AS likes_count,
     (SELECT cs.is_monitored FROM channel_sources cs WHERE cs.channel_id = c.id AND cs.source = 'profile') AS profile_monitored,
-    (SELECT cs.is_monitored FROM channel_sources cs WHERE cs.channel_id = c.id AND cs.source = 'likes') AS likes_monitored
+    (SELECT cs.is_monitored FROM channel_sources cs WHERE cs.channel_id = c.id AND cs.source = 'likes') AS likes_monitored,
+    (SELECT cs.is_monitored FROM channel_sources cs WHERE cs.channel_id = c.id AND cs.source = 'reposts') AS reposts_monitored
   FROM channels c
 `;
 

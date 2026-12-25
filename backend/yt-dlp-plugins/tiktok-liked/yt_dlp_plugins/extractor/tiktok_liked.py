@@ -18,6 +18,8 @@ class TikTokLikedIE(TikTokBaseIE):
     IE_NAME = 'tiktok:liked'
     _VALID_URL = r'https?://(?:www\.)?tiktok\.com/@(?P<id>[\w.-]+)/liked/?(?:$|[#?])'
     _API_BASE_URL = 'https://www.tiktok.com/api/favorite/item_list/'
+    # Extra query parameters for the list endpoint. Subclasses (reposts) override.
+    _EXTRA_QUERY = {}
     _PAGE_COUNT = 30
 
     def _real_extract(self, url):
@@ -53,6 +55,7 @@ class TikTokLikedIE(TikTokBaseIE):
                     'os': 'windows',
                     'region': 'US',
                     'secUid': sec_uid,
+                    **self._EXTRA_QUERY,
                 })
 
             for video in traverse_obj(response, ('itemList', lambda _, v: v['id'])):

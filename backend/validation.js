@@ -90,7 +90,7 @@ export const parseId = (value, name = 'id') => {
   return parsed;
 };
 
-export const ARCHIVE_SOURCES = ['profile', 'likes'];
+export const ARCHIVE_SOURCES = ['profile', 'likes', 'reposts'];
 
 // Monitored profile sources. Defaults to profile-only when the field is omitted.
 export const parseSourcesBody = (value) => {
@@ -100,10 +100,10 @@ export const parseSourcesBody = (value) => {
   }
   const sources = [...new Set(value.map((item) => String(item).trim()))];
   if (sources.length === 0) {
-    throw new ApiError(400, 'INVALID_BODY', 'Select at least one source: profile or likes');
+    throw new ApiError(400, 'INVALID_BODY', 'Select at least one source: profile, likes, or reposts');
   }
   if (sources.some((source) => !ARCHIVE_SOURCES.includes(source))) {
-    throw new ApiError(400, 'INVALID_BODY', 'sources must be profile or likes');
+    throw new ApiError(400, 'INVALID_BODY', 'sources must be profile, likes, or reposts');
   }
   return sources;
 };
@@ -111,7 +111,7 @@ export const parseSourcesBody = (value) => {
 export const parseSourceParam = (value) => {
   const source = String(value || '').trim();
   if (!ARCHIVE_SOURCES.includes(source)) {
-    throw new ApiError(400, 'INVALID_SOURCE', 'source must be profile or likes');
+    throw new ApiError(400, 'INVALID_SOURCE', 'source must be profile, likes, or reposts');
   }
   return source;
 };

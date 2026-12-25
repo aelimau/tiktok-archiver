@@ -199,12 +199,13 @@ The Profiles tab lists only monitored profiles.
 
 ### Users
 
-The Users tab lists every channel with its monitored Profile and Likes state, archived post
+The Users tab lists every channel with its monitored Profile, Likes, and Reposts state, archived post
 count, liked-video count, and last archived time. Select a row or **View** to open that user:
 
 - **Profile posts** shows the videos and slideshows the user authored.
-- **Liked videos** shows the user's saved likes list. Entries missing from the latest complete
-  likes scan stay in the list, marked **Removed from likes**.
+- **Liked videos** shows every like the app has seen for the user. Entries are never removed, so an
+  unlike or a hidden list keeps the earlier entries.
+- **Reposts** shows the reposted videos the app has found. Tabs appear only for the sources you monitor.
 
 Archived files are stored per author (`<author>/videos/` and `<author>/photos/<post>/`), not per
 monitored profile. Files archived before this change stay where they are.
@@ -213,7 +214,7 @@ monitored profile. Files archived before this change stay where they are.
 
 The Download tab queues a single media URL with a provider choice for each kind. The Video column (default `ytdlp`) handles videos and any link without a `/photo/` path. The Photo column (default `gallery-dl`) handles TikTok `/photo/` posts. Each column has a fallback checkbox, on by default: when a provider fails, the next provider that supports the link is tried, and the job log shows progress such as `Trying gallery-dl (2/3)...`. With fallback off, the first provider's error ends the job and you can retry with another provider from the queue. TikTok profile URLs still become `channel` jobs.
 
-Each monitored source (a profile's Profile or Likes list) has its own download provider in the Profiles tab: `auto` (the fallback chain), `musicaldown`, `yt-dlp`, or `gallery-dl`. A named provider is tried alone; for photo posts `yt-dlp` cannot serve, the photo default applies. New posts from a source's scans use its provider, and queued posts keep the provider they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
+Each monitored source (a profile's Profile, Likes, or Reposts list) has its own download provider in the Profiles tab: `auto` (the fallback chain), `musicaldown`, `yt-dlp`, or `gallery-dl`. A named provider is tried alone; for photo posts `yt-dlp` cannot serve, the photo default applies. New posts from a source's scans use its provider, and queued posts keep the provider they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
 
 ### Cookies
 

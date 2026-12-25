@@ -47,6 +47,7 @@ test('the user list counts archived posts and liked entries for every channel', 
   assert.deepEqual(list[0].sources, {
     profile: { is_monitored: 1 },
     likes: { is_monitored: 0 },
+    reposts: { is_monitored: 0 },
   });
   assert.equal(list[0].last_archived_at, '2026-12-02T00:00:00.000Z');
 });

@@ -24,14 +24,17 @@ import {
 } from './repositories/channel-repository.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
-const SOURCE_NAMES = ['profile', 'likes'];
+const SOURCE_NAMES = ['profile', 'likes', 'reposts'];
 
-// The profile URL without the /liked suffix, e.g. https://www.tiktok.com/@alice
-const baseProfileUrl = (url) => url.replace(/\/liked$/, '');
+// URL path suffix of each non-profile source.
+const SOURCE_SUFFIX = { likes: '/liked', reposts: '/reposts' };
 
-// URL of one source: the profile itself, or its liked-videos page.
+// The profile URL without a source suffix, e.g. https://www.tiktok.com/@alice
+const baseProfileUrl = (url) => url.replace(/\/(liked|reposts)$/, '');
+
+// URL of one source: the profile itself, or its liked or reposts page.
 export const sourceUrlFor = (baseUrl, source) =>
-  source === 'likes' ? `${baseUrl}/liked` : baseUrl;
+  SOURCE_SUFFIX[source] ? `${baseUrl}${SOURCE_SUFFIX[source]}` : baseUrl;
 
 const sourceKey = (channelId, source) => `${channelId}\u0000${source}`;
 
@@ -178,7 +181,8 @@ export const createMonitoredProfiles = ({
     const id = requireTikTokUsername(url);
     const base = baseProfileUrl(url);
     const wanted = new Set(sources);
-    if (profileSourceFromUrl(url) === 'likes') wanted.add('likes');
+    const urlSource = profileSourceFromUrl(url);
+    if (urlSource !== 'profile') wanted.add(urlSource);
 
     const existing = await getChannelById(get, id);
     if (existing) {

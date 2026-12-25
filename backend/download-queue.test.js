@@ -145,7 +145,7 @@ test('a profile scan queues each new post with its source provider', async () =>
   await database.close();
 });
 
-test('a likes scan records every entry and flags the ones a later complete scan misses', async () => {
+test('a likes scan records every entry and never flags one a later scan misses', async () => {
   let entries = [
     { id: '51', url: 'https://www.tiktok.com/@dana/video/51', media_kind: 'video' },
     { id: '52', url: 'https://www.tiktok.com/@erin/video/52', media_kind: 'slideshow' },
@@ -171,7 +171,7 @@ test('a likes scan records every entry and flags the ones a later complete scan 
   );
   assert.deepEqual(rows, [
     { post_id: '51', author_channel_id: '@dana', media_kind: 'video', is_stale: 0 },
-    { post_id: '52', author_channel_id: '@erin', media_kind: 'slideshow', is_stale: 1 },
+    { post_id: '52', author_channel_id: '@erin', media_kind: 'slideshow', is_stale: 0 },
   ]);
   await database.close();
 });

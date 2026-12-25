@@ -11,6 +11,7 @@ import { displaySource, fallbackThumb, getAvatarTone, isGroupedMedia } from "../
 const USER_TABS = [
   { value: "profile", label: "Profile posts" },
   { value: "likes", label: "Liked videos" },
+  { value: "reposts", label: "Reposts" },
 ];
 const LIKES_PAGE_SIZE = 24;
 
@@ -80,6 +81,7 @@ function UserList({ onOpenUser }) {
                   <div className="source-badges">
                     {monitorBadge("Profile", user.sources.profile.is_monitored)}
                     {monitorBadge("Likes", user.sources.likes.is_monitored)}
+                    {monitorBadge("Reposts", user.sources.reposts.is_monitored)}
                   </div>
                 </div>
               </div>
@@ -175,12 +177,6 @@ function UserLikes({ userId }) {
                         <Icon name={entry.archived ? "download_done" : "schedule"} size={16} />
                         {entry.archived ? "Archived" : "Not archived"}
                       </span>
-                      {entry.is_stale ? (
-                        <span className="state-badge muted">
-                          <Icon name="history" size={16} />
-                          Removed from likes
-                        </span>
-                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -219,6 +215,16 @@ function UserDetail({ userId, onBack }) {
   const [user, setUser] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("profile");
+  // Profile posts always show. Liked videos and Reposts show only for a monitored
+  // user whose matching source is set. Archived content stays in the archive.
+  const visibleTabs = user
+    ? USER_TABS.filter(
+        (item) =>
+          item.value === "profile" ||
+          (user.is_monitored && user.sources[item.value]?.is_monitored),
+      )
+    : USER_TABS;
+  const activeTab = visibleTabs.some((item) => item.value === tab) ? tab : visibleTabs[0]?.value;
 
   useEffect(() => {
     let current = true;
@@ -252,6 +258,7 @@ function UserDetail({ userId, onBack }) {
                 <div className="source-badges">
                   {monitorBadge("Profile", user.sources.profile.is_monitored)}
                   {monitorBadge("Likes", user.sources.likes.is_monitored)}
+                  {monitorBadge("Reposts", user.sources.reposts.is_monitored)}
                 </div>
                 <p className="muted-cell">{user.posts_count} posts · {user.likes_count} liked videos</p>
               </div>
@@ -265,13 +272,13 @@ function UserDetail({ userId, onBack }) {
           </div>
         ) : null}
         <div role="tablist" className="segmented-control archive-source-tabs" aria-label="User content">
-          {USER_TABS.map((item) => (
+          {visibleTabs.map((item) => (
             <button
               key={item.value}
               type="button"
               role="tab"
-              aria-selected={tab === item.value}
-              className={tab === item.value ? "active" : ""}
+              aria-selected={activeTab === item.value}
+              className={activeTab === item.value ? "active" : ""}
               onClick={() => setTab(item.value)}
             >
               {item.label}
@@ -279,10 +286,16 @@ function UserDetail({ userId, onBack }) {
           ))}
         </div>
       </div>
-      {tab === "profile" ? (
+      {activeTab === "profile" ? (
         <MediaBrowser key={`${userId}:profile`} channelId={userId} />
-      ) : (
+      ) : activeTab === "reposts" ? (
+        <MediaBrowser key={`${userId}:reposts`} channelId={userId} source="reposts" />
+      ) : activeTab === "likes" ? (
         <UserLikes key={`${userId}:likes`} userId={userId} />
+      ) : (
+        <EmptyState icon="person" title="Nothing monitored for this user">
+          <p>Monitor Profile, Likes, or Reposts in the Profiles tab to collect content here.</p>
+        </EmptyState>
       )}
     </section>
   );

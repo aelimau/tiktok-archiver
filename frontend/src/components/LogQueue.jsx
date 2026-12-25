@@ -27,7 +27,10 @@ const jobStatusTone = (status) => {
   return "muted";
 };
 
-const jobTypeLabel = (type) => (type === "channel" ? "profile scan" : "download");
+// Scan jobs are labelled by the source they scan; older jobs without one are profile scans.
+const SCAN_LABELS = { profile: "profile scan", likes: "likes scan", reposts: "reposts scan" };
+const jobTypeLabel = (job) =>
+  job.type === "channel" ? SCAN_LABELS[job.source] || "profile scan" : "download";
 
 const statusIcon = (status) => {
   if (status === "downloading") return "downloading";
@@ -78,7 +81,7 @@ function JobRow({ job, selected, onSelect, onAction, providers }) {
           </span>
         </span>
         <span className="job-subline">
-          <span className={`job-type-badge ${job.type}`}>{jobTypeLabel(job.type)}</span>
+          <span className={`job-type-badge ${job.type}`}>{jobTypeLabel(job)}</span>
           <span>{progress}%</span>
           <span>{durationLabel(job)}</span>
           <span>try {job.attempt_count || 0}/{job.max_attempts || 3}</span>

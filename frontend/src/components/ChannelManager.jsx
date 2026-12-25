@@ -13,6 +13,7 @@ import { getAvatarTone, profileArchiveHref } from "../utils/media";
 const SOURCES = [
   { value: "profile", label: "Profile" },
   { value: "likes", label: "Likes" },
+  { value: "reposts", label: "Reposts" },
 ];
 
 const sourceLabel = (value) => SOURCES.find((source) => source.value === value)?.label || value;
@@ -21,7 +22,7 @@ export default function ChannelManager({ onNavigateToQueue }) {
   const [stopTarget, setStopTarget] = useState(null);
   const [channels, setChannels] = useState([]);
   const [newUrl, setNewUrl] = useState("");
-  const [newSources, setNewSources] = useState({ profile: true, likes: false });
+  const [newSources, setNewSources] = useState({ profile: true, likes: false, reposts: false });
   const [newProvider, setNewProvider] = useState(SOURCE_PROVIDER_OPTIONS[0].value);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -131,7 +132,7 @@ export default function ChannelManager({ onNavigateToQueue }) {
       {stopTarget !== null && (
         <ConfirmDialog
           title={`Stop ${sourceLabel(stopTarget.source).toLowerCase()} monitoring?`}
-          message={`Stop checking ${stopTarget.id} for new ${stopTarget.source === "likes" ? "liked videos" : "profile posts"}? Existing archived media will be kept.`}
+          message={`Stop checking ${stopTarget.id} for new ${({ likes: "liked videos", reposts: "reposts" })[stopTarget.source] || "profile posts"}? Existing archived media will be kept.`}
           confirmLabel="Stop monitoring"
           onConfirm={() => handleStopSource(stopTarget)}
           onClose={() => setStopTarget(null)}
@@ -193,7 +194,7 @@ export default function ChannelManager({ onNavigateToQueue }) {
             {loading ? "Adding..." : "Monitor profile"}
           </Button>
         </form>
-        {selectedSources.length === 0 ? <p className="muted-cell">Select Profile, Likes, or both.</p> : null}
+        {selectedSources.length === 0 ? <p className="muted-cell">Select Profile, Likes, or Reposts.</p> : null}
 
         {message ? <Alert tone="success">{message}</Alert> : null}
         {error ? <Alert tone="error">{error}</Alert> : null}

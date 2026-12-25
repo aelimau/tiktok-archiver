@@ -4,7 +4,8 @@
  */
 
 /**
- * Record every entry a complete likes scan returned. Re-seen entries clear their stale flag.
+ * Record every entry a likes scan returned. Entries are never removed or flagged:
+ * a scan that finds nothing changes nothing.
  * @param {Function} dbRun
  * @param {string} ownerChannelId
  * @param {Array<{postId: string, url: string, authorChannelId: string|null, mediaKind: string}>} entries
@@ -35,20 +36,6 @@ export const upsertLikedEntries = async (dbRun, ownerChannelId, entries, seenAt)
     );
   }
 };
-
-/**
- * Flag entries that a complete likes scan did not return. They are kept, not deleted.
- * Call after upsertLikedEntries with the same seenAt.
- * @param {Function} dbRun
- * @param {string} ownerChannelId
- * @param {string} seenAt
- * @returns {Promise<void>}
- */
-export const markUnseenLikedEntriesStale = (dbRun, ownerChannelId, seenAt) =>
-  dbRun(
-    'UPDATE liked_entries SET is_stale = 1 WHERE owner_channel_id = ? AND last_seen_at < ?',
-    [ownerChannelId, seenAt],
-  );
 
 /**
  * One page of a profile's likes, joined to the archived post when there is one.

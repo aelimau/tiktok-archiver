@@ -58,13 +58,13 @@ test('each source has its own download provider in SQLite, defaults to auto, and
 
   await profiles.monitorProfile('@erin', ['profile', 'likes']);
   const defaults = (await profiles.listChannels()).find((channel) => channel.id === '@erin');
-  assert.deepEqual(defaults.sources.map((source) => source.download_provider), ['auto', 'auto']);
+  assert.deepEqual(defaults.sources.map((source) => source.download_provider), ['auto', 'auto', 'auto']);
 
   await profiles.setSourceProvider('@erin', 'likes', 'yt-dlp');
   const listed = (await profiles.listChannels()).find((channel) => channel.id === '@erin');
   assert.deepEqual(
     listed.sources.map((source) => [source.source, source.download_provider]),
-    [['profile', 'auto'], ['likes', 'yt-dlp']],
+    [['profile', 'auto'], ['likes', 'yt-dlp'], ['reposts', 'auto']],
   );
 
   await profiles.monitorProfile('@erin', ['profile']);

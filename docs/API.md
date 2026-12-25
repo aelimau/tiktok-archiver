@@ -12,12 +12,12 @@ List all channels with download counts.
 
 Add a profile URL for monitoring.
 
-- Body: `{ "url": "https://www.tiktok.com/@username", "sources"?: ["profile"|"likes"], "provider"?: "auto"|"musicaldown"|"yt-dlp"|"gallery-dl" }`
+- Body: `{ "url": "https://www.tiktok.com/@username", "sources"?: ["profile"|"likes"|"reposts"], "provider"?: "auto"|"musicaldown"|"yt-dlp"|"gallery-dl" }`
 - `provider` applies to each listed source. Without it, new sources default to `auto` and existing sources keep their provider.
 
 ### PUT /api/channels/:id/sources/:source/provider
 
-Set the download provider of one monitored source (`profile` or `likes`). Posts that later scans queue for this source take it. Posts already queued keep theirs. The provider is stored in SQLite only and is not written to `channels.txt`.
+Set the download provider of one monitored source (`profile`, `likes`, or `reposts`). Posts that later scans queue for this source take it. Posts already queued keep theirs. The provider is stored in SQLite only and is not written to `channels.txt`.
 
 - Body: `{ "provider": "auto"|"musicaldown"|"yt-dlp"|"gallery-dl" }`
 - Responds with the saved provider.
@@ -26,7 +26,7 @@ Set the download provider of one monitored source (`profile` or `likes`). Posts 
 
 ### GET /api/users
 
-List every channel with `posts_count` (archived posts), `likes_count` (saved likes list entries), `last_archived_at`, and `sources.profile` / `sources.likes` monitoring flags.
+List every channel with `posts_count` (archived posts), `likes_count` (saved likes list entries), `last_archived_at`, and `sources.profile` / `sources.likes` / `sources.reposts` monitoring flags.
 
 ### GET /api/users/:id
 
@@ -37,7 +37,7 @@ Get one user. Responds 404 for an unknown channel.
 Page through the user's saved likes list, newest post ID first.
 
 - Query params: `page` (default 1), `limit` (default 24, max 100)
-- Each entry has `post_id`, `url`, `author_channel_id`, `media_kind`, `is_stale` (missing from the latest complete likes scan), `archived`, and `post` (`id`, `type`, `title`, `thumbnail_path`, `has_file`) when archived.
+- Each entry has `post_id`, `url`, `author_channel_id`, `media_kind`, `is_stale` (always `false`; entries are never flagged or removed), `archived`, and `post` (`id`, `type`, `title`, `thumbnail_path`, `has_file`) when archived.
 
 ### DELETE /api/channels/:id
 

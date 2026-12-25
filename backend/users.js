@@ -14,6 +14,7 @@ const toUser = (row) => ({
   sources: {
     profile: { is_monitored: row.profile_monitored ? 1 : 0 },
     likes: { is_monitored: row.likes_monitored ? 1 : 0 },
+    reposts: { is_monitored: row.reposts_monitored ? 1 : 0 },
   },
 });
 

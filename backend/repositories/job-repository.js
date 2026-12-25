@@ -271,6 +271,7 @@ export const listJobs = (dbAll, query = {}) => {
     'id',
     'url',
     'type',
+    'source',
     'status',
     'progress',
     'error_message',

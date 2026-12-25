@@ -16,6 +16,19 @@ test('liked URLs keep their /liked suffix and map to the likes source', () => {
   assert.equal(profileSourceFromUrl('https://www.tiktok.com/@jana_void'), 'profile');
 });
 
+test('reposts URLs keep their /reposts suffix and map to the reposts source', () => {
+  assert.equal(
+    normalizeProfileUrl('https://www.tiktok.com/@jana_void/reposts/'),
+    'https://www.tiktok.com/@jana_void/reposts',
+  );
+  assert.equal(normalizeProfileUrl('@jana_void/reposts'), 'https://www.tiktok.com/@jana_void/reposts');
+  assert.equal(profileSourceFromUrl('https://www.tiktok.com/@jana_void/reposts'), 'reposts');
+  assert.deepEqual(detectUrlType('https://www.tiktok.com/@jana_void/reposts'), {
+    url: 'https://www.tiktok.com/@jana_void/reposts',
+    type: 'channel',
+  });
+});
+
 test('detectUrlType classifies profile and liked URLs as channels and video URLs as posts', () => {
   assert.deepEqual(detectUrlType('https://www.tiktok.com/@jana_void/liked'), {
     url: 'https://www.tiktok.com/@jana_void/liked',
@@ -69,10 +82,12 @@ test('sources default to profile and reject empty or unknown lists', () => {
   assert.deepEqual(parseSourcesBody(undefined), ['profile']);
   assert.deepEqual(parseSourcesBody(['profile', 'likes', 'likes']), ['profile', 'likes']);
   assert.throws(() => parseSourcesBody([]), /at least one source/);
-  assert.throws(() => parseSourcesBody(['reposts']), /profile or likes/);
+  assert.deepEqual(parseSourcesBody(['reposts']), ['reposts']);
+  assert.throws(() => parseSourcesBody(['favorites']), /profile, likes, or reposts/);
   assert.throws(() => parseSourcesBody('likes'), /must be a list/);
   assert.equal(parseSourceParam('likes'), 'likes');
-  assert.throws(() => parseSourceParam('favorites'), /profile or likes/);
+  assert.equal(parseSourceParam('reposts'), 'reposts');
+  assert.throws(() => parseSourceParam('favorites'), /profile, likes, or reposts/);
 });
 
 test('a source provider is optional and must be one of the four provider choices', () => {
@@ -85,5 +100,6 @@ test('a source provider is optional and must be one of the four provider choices
 test('posts query accepts a source filter and rejects unknown sources', () => {
   assert.equal(parsePostsQuery({ source: 'likes' }).source, 'likes');
   assert.equal(parsePostsQuery({}).source, '');
-  assert.throws(() => parsePostsQuery({ source: 'reposts' }), /source is not supported/);
+  assert.equal(parsePostsQuery({ source: 'reposts' }).source, 'reposts');
+  assert.throws(() => parsePostsQuery({ source: 'favorites' }), /source is not supported/);
 });
