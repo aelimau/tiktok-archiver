@@ -65,6 +65,7 @@ export const createCatalogSchema = async (database) => {
       is_monitored INTEGER DEFAULT 1,
       last_checked_at TEXT,
       created_at TEXT NOT NULL,
+      download_provider TEXT DEFAULT 'auto',
       PRIMARY KEY (channel_id, source)
     )
   `);
@@ -74,6 +75,19 @@ export const createCatalogSchema = async (database) => {
       channel_id TEXT NOT NULL,
       source TEXT NOT NULL,
       PRIMARY KEY (post_id, channel_id, source)
+    )
+  `);
+  await database.run(`
+    CREATE TABLE liked_entries (
+      owner_channel_id TEXT NOT NULL,
+      post_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      author_channel_id TEXT,
+      media_kind TEXT,
+      first_seen_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      is_stale INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (owner_channel_id, post_id)
     )
   `);
 };
@@ -99,7 +113,8 @@ export const createQueueSchema = async (database) => {
       channel_id TEXT,
       source TEXT,
       media_kind TEXT,
-      download_policy TEXT
+      download_policy TEXT,
+      provider TEXT
     )
   `);
   await database.run(`

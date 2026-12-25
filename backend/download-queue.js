@@ -7,8 +7,13 @@ import {
 import { logger } from './logger.js';
 import { settingsKindFor } from './media-kind.js';
 import { ApiError } from './validation.js';
-import { profileSourceFromUrl, requireTikTokUsername } from './identity.js';
-import { getChannelById, linkPostSource } from './repositories/channel-repository.js';
+import { DEFAULT_SOURCE_PROVIDER } from './download-policy.js';
+import { profileSourceFromUrl, requireTikTokUsername, resolveIdentity } from './identity.js';
+import { getChannelSource, linkPostSource } from './repositories/channel-repository.js';
+import {
+  markUnseenLikedEntriesStale,
+  upsertLikedEntries,
+} from './repositories/liked-entry-repository.js';
 import * as jobs from './repositories/job-repository.js';
 import { getPostById } from './repositories/post-repository.js';
 
@@ -169,6 +174,29 @@ export const createDownloadQueue = ({ database, acquisition }) => {
 
   const clearCompleted = () => jobs.clearCompletedJobs(run);
 
+  const scanEntryUrl = (owner, entry) =>
+    entry.url || `https://www.tiktok.com/${owner}/video/${entry.id}`;
+
+  // The saved likes list is replaced by each complete likes scan: returned entries
+  // are upserted, and entries that were missing from this scan are flagged stale.
+  const recordLikedScan = async (owner, entries) => {
+    const seenAt = new Date().toISOString();
+    const liked = entries
+      .filter((entry) => entry.id)
+      .map((entry) => {
+        const url = scanEntryUrl(owner, entry);
+        const authorChannelId = resolveIdentity(url).channelId;
+        return {
+          postId: String(entry.id),
+          url,
+          authorChannelId: authorChannelId && authorChannelId !== '@unknown' ? authorChannelId : null,
+          mediaKind: entry.media_kind === 'slideshow' ? 'slideshow' : 'video',
+        };
+      });
+    await upsertLikedEntries(run, owner, liked, seenAt);
+    await markUnseenLikedEntriesStale(run, owner, seenAt);
+  };
+
   const processChannel = async (job) => {
     const source = job.source || profileSourceFromUrl(job.url);
     const owner = job.channel_id || requireTikTokUsername(job.url);
@@ -190,10 +218,11 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       `Found ${entries.length} posts. Checking for new downloads...`,
     );
 
-    // New posts take the profile's provider policy. Without one they take the
-    // scan job's policy, then the registry defaults.
-    const profile = await getChannelById(get, owner);
-    const postPolicy = profile?.download_policy ?? job.download_policy ?? null;
+    if (source === 'likes') await recordLikedScan(owner, entries);
+
+    // Posts queued by this scan use the source's download provider.
+    const sourceRow = await getChannelSource(get, owner, source);
+    const provider = sourceRow?.download_provider || DEFAULT_SOURCE_PROVIDER;
 
     let newPostsCount = 0;
     for (const entry of entries) {
@@ -204,14 +233,11 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       await linkPostSource(run, { postId, channelId: owner, source });
       const postExists = await getPostById(get, postId);
       if (postExists) continue;
-      const postUrl =
-        entry.url ||
-        `https://www.tiktok.com/${owner}/video/${entry.id}`;
-      const queued = await jobs.enqueueJob(run, get, postUrl, 'post', {
+      const queued = await jobs.enqueueJob(run, get, scanEntryUrl(owner, entry), 'post', {
         channelId: owner,
         source,
         mediaKind: entry.media_kind || null,
-        downloadPolicy: postPolicy,
+        provider,
       });
       if (queued.created || queued.requeued) newPostsCount += 1;
     }
@@ -240,9 +266,8 @@ export const createDownloadQueue = ({ database, acquisition }) => {
         ),
       {
         onProcess: (proc) => activeProcesses.set(job.id, proc),
-        owner: job.channel_id || undefined,
-        source: job.source || undefined,
         mediaKind: job.media_kind || undefined,
+        provider: job.provider || undefined,
         policy: readStoredPolicy(job.download_policy),
         isCancelled: async () =>
           (await jobs.getJobById(get, job.id))?.status === 'cancelled',

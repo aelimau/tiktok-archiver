@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import MediaBrowser from "./components/MediaBrowser";
 import ChannelManager from "./components/ChannelManager";
+import Users from "./components/Users";
 import DownloaderForm from "./components/DownloaderForm";
 import CookieEditor from "./components/CookieEditor";
 import LogQueue from "./components/LogQueue";
@@ -20,7 +21,8 @@ import {
 
 const tabs = [
   { id: "browser", label: "Archive", shortLabel: "Archive", icon: "grid_view", description: "Browse, filter, and open saved media." },
-  { id: "channels", label: "Profiles", shortLabel: "Profiles", icon: "group", description: "Monitor creators and keep their archives current." },
+  { id: "users", label: "Users", shortLabel: "Users", icon: "person", description: "See each creator's posts and liked videos." },
+  { id: "channels", label: "Profiles", shortLabel: "Profiles", icon: "group", description: "Monitor creators and choose how each source downloads." },
   { id: "downloader", label: "Download", shortLabel: "Download", icon: "download", description: "Save a post, profile, gallery, or direct media link." },
   { id: "queue", label: "Activity", shortLabel: "Activity", icon: "pending_actions", description: "Track active jobs, history, and worker output." },
   { id: "cookies", label: "Access", shortLabel: "Access", icon: "key", description: "Manage authentication used by restricted downloads." },
@@ -44,7 +46,7 @@ export default function App() {
   const [locationHash, setLocationHash] = useState(() => window.location.hash);
   const [tabId, query] = locationHash.slice(1).split("?");
   const activeTab = tabs.some((tab) => tab.id === tabId) ? tabId : "browser";
-  const profileId = activeTab === "channels" ? new URLSearchParams(query).get("profile") : null;
+  const userId = activeTab === "users" ? new URLSearchParams(query).get("user") : null;
   const [status, setStatus] = useState(null);
   const [statusLoading, setStatusLoading] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -155,15 +157,17 @@ export default function App() {
   const activePage = useMemo(() => tabs.find((tab) => tab.id === activeTab) || tabs[0], [activeTab]);
 
   const renderContent = () => {
-    if (activeTab === "channels") {
+    if (activeTab === "users") {
       return (
-        <ChannelManager
-          profileId={profileId}
-          onOpenProfile={(id) => updateLocation(profileArchiveHref(id))}
-          onCloseProfile={() => updateLocation("#channels")}
-          onNavigateToQueue={() => navigate("queue")}
+        <Users
+          userId={userId}
+          onOpenUser={(id) => updateLocation(profileArchiveHref(id))}
+          onBack={() => updateLocation("#users")}
         />
       );
+    }
+    if (activeTab === "channels") {
+      return <ChannelManager onNavigateToQueue={() => navigate("queue")} />;
     }
     if (activeTab === "downloader") return <DownloaderForm onNavigateToQueue={() => navigate("queue")} />;
     if (activeTab === "cookies") return <CookieEditor />;

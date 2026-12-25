@@ -1,7 +1,7 @@
 import { asyncRoute } from '../middleware/async-handler.js';
 import {
   ApiError,
-  parseDownloadPolicy,
+  parseProviderBody,
   parseSourceParam,
   parseSourcesBody,
   requireBodyString,
@@ -12,9 +12,8 @@ import {
  * @param {import('express').Router} router
  * @param {ReturnType<import('../channels.js').createMonitoredProfiles>} monitoredProfiles
  * @param {Object} queue
- * @param {ReturnType<import('../providers/index.js').createProviderRegistry>} providers
  */
-export const createChannelRoutes = (router, monitoredProfiles, queue, providers) => {
+export const createChannelRoutes = (router, monitoredProfiles, queue) => {
   router.get(
     '/',
     asyncRoute(async (req, res) => {
@@ -22,15 +21,15 @@ export const createChannelRoutes = (router, monitoredProfiles, queue, providers)
     }),
   );
 
-  // Body: { url, sources?: ('profile'|'likes')[], policy?: {video?, photo?} }.
-  // Sources default to ['profile']; the policy defaults to the registry defaults.
+  // Body: { url, sources?: ('profile'|'likes')[], provider?: 'auto'|'musicaldown'|'yt-dlp'|'gallery-dl' }.
+  // Sources default to ['profile']; the provider applies to each listed source.
   router.post(
     '/',
     asyncRoute(async (req, res) => {
       const url = requireBodyString(req.body, 'url');
       const sources = parseSourcesBody(req.body?.sources);
-      const policy = parseDownloadPolicy(req.body?.policy, providers.supportsKind);
-      const channel = await monitoredProfiles.monitorProfile(url, sources, policy);
+      const provider = parseProviderBody(req.body?.provider);
+      const channel = await monitoredProfiles.monitorProfile(url, sources, provider);
       const jobs = [];
       for (const source of channel.sources) {
         jobs.push(
@@ -53,28 +52,30 @@ export const createChannelRoutes = (router, monitoredProfiles, queue, providers)
     }),
   );
 
-  // Body: { policy: {video?: {provider?, fallback?}, photo?: {...}} }. Only the
-  // kinds sent change. Posts scanned from now on use the new policy.
+  // Body: { provider }. Posts this source queues from now on use the new provider.
   router.put(
-    '/:id/download-policy',
+    '/:id/sources/:source/provider',
     asyncRoute(async (req, res) => {
-      const policy = parseDownloadPolicy(req.body?.policy, providers.supportsKind);
-      if (!policy) throw new ApiError(400, 'INVALID_BODY', 'policy is required');
-      const stored = await monitoredProfiles.setDownloadPolicy(req.params.id, policy);
+      const source = parseSourceParam(req.params.source);
+      const provider = parseProviderBody(req.body?.provider);
+      if (!provider) throw new ApiError(400, 'INVALID_BODY', 'provider is required');
+      const saved = await monitoredProfiles.setSourceProvider(req.params.id, source, provider);
       res.json({
-        message: `Download policy saved for ${req.params.id}`,
+        message: `${source} provider saved for ${req.params.id}`,
         channelId: req.params.id,
-        policy: stored,
+        source,
+        provider: saved.download_provider,
       });
     }),
   );
 
-  // Start monitoring one source of an existing profile and queue a scan for it.
+  // Body (optional): { provider }. Resumes monitoring and queues a scan.
   router.post(
     '/:id/sources/:source',
     asyncRoute(async (req, res) => {
       const source = parseSourceParam(req.params.source);
-      const monitored = await monitoredProfiles.startSource(req.params.id, source);
+      const provider = parseProviderBody(req.body?.provider);
+      const monitored = await monitoredProfiles.startSource(req.params.id, source, provider);
       const job = await queue.enqueue(monitored.url, 'channel', {
         source,
         channelId: monitored.id,

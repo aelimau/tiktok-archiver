@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { createCommitStep } from './commit-download.js';
-import { resolveDownloadPolicy } from './download-policy.js';
+import { policyForSourceProvider, resolveDownloadPolicy } from './download-policy.js';
 import { resolveIdentity } from './identity.js';
 import { logger } from './logger.js';
 import { settingsKindFor } from './media-kind.js';
@@ -40,7 +40,7 @@ const createStagingDir = (stagingRoot, postId) => {
 /**
  * Acquisition: turns one media URL into an archived post.
  *
- * Order: duplicate check, kind detection, the policy column for that kind, the
+ * Order: duplicate check, kind detection, the provider or policy for that kind, the
  * fallback chain built from the provider registry, then one staging directory
  * per attempt. The first successful attempt is committed. Every staging
  * directory is removed, success or failure.
@@ -59,8 +59,7 @@ export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
    * @param {(progress: number, text: string) => unknown} [onProgress]
    * @param {object} [options]
    * @param {object} [options.policy] - partial { video, photo } download policy
-   * @param {string} [options.owner] - monitored profile the post is archived under
-   * @param {string} [options.source] - 'profile' or 'likes'
+   * @param {string} [options.provider] - monitored source provider; takes precedence over options.policy
    * @param {string} [options.mediaKind] - 'slideshow' hint from the profile scan
    * @param {(proc: object) => void} [options.onProcess]
    * @param {() => Promise<boolean>} [options.isCancelled]
@@ -84,7 +83,10 @@ export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
       return duplicateById;
     }
 
-    const settings = resolveDownloadPolicy(options.policy)[kind];
+    const policy = options.provider
+      ? policyForSourceProvider(options.provider, registry.supportsKind)
+      : resolveDownloadPolicy(options.policy);
+    const settings = policy[kind];
     const candidates = registry
       .forKind(kind)
       .filter((provider) => provider.supports(url, kind));
@@ -112,8 +114,6 @@ export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
           kind,
           acquired,
           providerId: provider.id,
-          owner: options.owner,
-          source: options.source,
           onProgress,
         });
       } catch (error) {

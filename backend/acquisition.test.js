@@ -245,7 +245,7 @@ test('post identity comes from the URL, not from provider metadata', async (t) =
   assert.equal(post.channel_id, '@alice');
 });
 
-test('TikTok photo posts are archived in the creator slideshow folder', async (t) => {
+test('TikTok photo posts are archived in the author photos folder', async (t) => {
   const { acquisition, downloadsDir } = setup(t, [
     fakeProvider({ id: 'gallery-dl', acquire: succeeds([], 'gallery-dl', 'image.jpg') }),
   ]);
@@ -253,7 +253,7 @@ test('TikTok photo posts are archived in the creator slideshow folder', async (t
   const post = await acquisition.downloadPost(TIKTOK_PHOTO, () => {}, {});
 
   assert.equal(post.type, 'slideshow');
-  assert.equal(post.file_path, 'alice/profile/photos/@alice/@alice_111/image.jpg');
+  assert.equal(post.file_path, 'alice/photos/@alice_111/image.jpg');
   assert.ok(fs.existsSync(path.join(downloadsDir, post.file_path)));
 });
 

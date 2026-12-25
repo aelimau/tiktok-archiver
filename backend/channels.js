@@ -1,18 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { database as defaultDatabase } from './database.js';
-import {
-  mergeDownloadPolicy,
-  readStoredPolicy,
-  resolveDownloadPolicy,
-  serializeDownloadPolicy,
-} from './download-policy.js';
+import { DEFAULT_SOURCE_PROVIDER } from './download-policy.js';
 import { normalizeProfileUrl, profileSourceFromUrl, requireTikTokUsername } from './identity.js';
 import { logger } from './logger.js';
 import { ApiError } from './validation.js';
 import {
   getChannelById,
-  setChannelDownloadPolicy,
+  getChannelSource,
+  setChannelSourceProvider,
   upsertChannel,
   updateLastChecked,
   updateChannelUrl,
@@ -150,7 +146,6 @@ export const createMonitoredProfiles = ({
       const baseUrl = baseProfileUrl(channel.url);
       return {
         ...channel,
-        download_policy: resolveDownloadPolicy(readStoredPolicy(channel.download_policy)),
         sources: SOURCE_NAMES.map((source) => {
           const row = sources.find(
             (item) => item.channel_id === channel.id && item.source === source,
@@ -163,6 +158,7 @@ export const createMonitoredProfiles = ({
             url: row?.url || sourceUrlFor(baseUrl, source),
             is_monitored: row?.is_monitored ? 1 : 0,
             last_checked_at: row?.last_checked_at || null,
+            download_provider: row?.download_provider || DEFAULT_SOURCE_PROVIDER,
             downloaded_count: count?.count || 0,
           };
         }),
@@ -171,29 +167,13 @@ export const createMonitoredProfiles = ({
   };
 
   /**
-   * Set the provider policy that posts from this profile are downloaded with.
-   * Only the kinds in `policy` change; the rest keep their current choice.
-   * @param {string} id
-   * @param {object} policy - partial { video?, photo? } from validation
-   * @returns {Promise<{video: object, photo: object}>} the full policy now stored
-   */
-  const setDownloadPolicy = async (id, policy) => {
-    const channel = await getChannelById(get, id);
-    if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Channel not found');
-    const current = resolveDownloadPolicy(readStoredPolicy(channel.download_policy));
-    const next = mergeDownloadPolicy(current, policy);
-    await setChannelDownloadPolicy(run, id, serializeDownloadPolicy(next));
-    return next;
-  };
-
-  /**
    * Start monitoring a profile for the given sources.
    * @param {string} input - profile URL or @handle (a /liked URL also adds 'likes')
    * @param {string[]} [sources=['profile']]
-   * @param {object} [policy] - optional partial provider policy for the profile
+   * @param {string} [provider] - download provider for the listed sources; existing sources keep theirs when omitted
    * @returns {Promise<{id: string, url: string, sources: Array<{source: string, url: string}>}>}
    */
-  const monitorProfile = async (input, sources = ['profile'], policy) => {
+  const monitorProfile = async (input, sources = ['profile'], provider) => {
     const url = normalizeProfileUrl(input);
     const id = requireTikTokUsername(url);
     const base = baseProfileUrl(url);
@@ -222,10 +202,10 @@ export const createMonitoredProfiles = ({
         url: sourceUrl,
         created_at: new Date().toISOString(),
         is_monitored: 1,
+        download_provider: provider,
       });
       monitoredSources.push({ source, url: sourceUrl });
     }
-    if (policy) await setDownloadPolicy(id, policy);
     await refreshChannelMonitored(run, id);
     await syncToFile();
     return { id, url: base, sources: monitoredSources };
@@ -233,9 +213,12 @@ export const createMonitoredProfiles = ({
 
   /**
    * Resume monitoring one source of an existing profile.
+   * @param {string} id
+   * @param {string} source
+   * @param {string} [provider] - new download provider; the source keeps its current one when omitted
    * @returns {Promise<{id: string, source: string, url: string}>}
    */
-  const startSource = async (id, source) => {
+  const startSource = async (id, source, provider) => {
     const channel = await getChannelById(get, id);
     if (!channel) throw new ApiError(404, 'NOT_FOUND', 'Channel not found');
     const url = sourceUrlFor(baseProfileUrl(normalizeProfileUrl(id)), source);
@@ -245,10 +228,26 @@ export const createMonitoredProfiles = ({
       url,
       created_at: new Date().toISOString(),
       is_monitored: 1,
+      download_provider: provider,
     });
     await refreshChannelMonitored(run, id);
     await syncToFile();
     return { id, source, url };
+  };
+
+  /**
+   * Change the download provider of one monitored source. Posts it queues from now
+   * on use the new provider; posts already queued keep theirs.
+   * @param {string} id
+   * @param {string} source
+   * @param {string} provider
+   * @returns {Promise<{id: string, source: string, download_provider: string}>}
+   */
+  const setSourceProvider = async (id, source, provider) => {
+    const row = await getChannelSource(get, id, source);
+    if (!row) throw new ApiError(404, 'NOT_FOUND', 'Profile source not found');
+    await setChannelSourceProvider(run, id, source, provider);
+    return { id, source, download_provider: provider };
   };
 
   /**
@@ -308,8 +307,8 @@ export const createMonitoredProfiles = ({
     syncToFile,
     listChannels,
     monitorProfile,
-    setDownloadPolicy,
     startSource,
+    setSourceProvider,
     stopMonitoring,
     runMonitor,
     startMonitor,

@@ -85,6 +85,7 @@ describe('job-repository', () => {
         channel_id TEXT,
         source TEXT,
         media_kind TEXT,
+        provider TEXT,
         download_policy TEXT
       )
     `);

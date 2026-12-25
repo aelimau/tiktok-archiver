@@ -83,7 +83,7 @@ test('a likes scan links archived and already-queued posts and queues only new o
   await database.close();
 });
 
-test('a download job passes its owner, source, and media kind to the downloader and links the post', async () => {
+test('a download job passes its provider and media kind to the downloader and links the post to its profile', async () => {
   const calls = [];
   const { database, queue } = await setup({
     downloadPost: async (url, onProgress, options) => {
@@ -96,6 +96,7 @@ test('a download job passes its owner, source, and media kind to the downloader 
     channelId: '@jana_void',
     source: 'likes',
     mediaKind: 'video',
+    provider: 'musicaldown',
   });
   await waitFor(async () => {
     const job = await database.get('SELECT status FROM download_jobs WHERE id = ?', [created.id]);
@@ -104,8 +105,8 @@ test('a download job passes its owner, source, and media kind to the downloader 
 
   assert.equal(calls.length, 1);
   assert.deepEqual(
-    { owner: calls[0].owner, source: calls[0].source, mediaKind: calls[0].mediaKind },
-    { owner: '@jana_void', source: 'likes', mediaKind: 'video' },
+    { provider: calls[0].provider, mediaKind: calls[0].mediaKind },
+    { provider: 'musicaldown', mediaKind: 'video' },
   );
   const link = await database.get(
     "SELECT * FROM post_sources WHERE post_id = '21'",

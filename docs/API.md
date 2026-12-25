@@ -12,15 +12,32 @@ List all channels with download counts.
 
 Add a profile URL for monitoring.
 
-- Body: `{ "url": "https://www.tiktok.com/@username", "sources"?: ["profile"|"likes"], "policy"?: Policy }`
-- `policy` is optional. Without it the profile keeps its current policy, which defaults to `ytdlp` for video and `gallery-dl` for photo, both with fallback on.
+- Body: `{ "url": "https://www.tiktok.com/@username", "sources"?: ["profile"|"likes"], "provider"?: "auto"|"musicaldown"|"yt-dlp"|"gallery-dl" }`
+- `provider` applies to each listed source. Without it, new sources default to `auto` and existing sources keep their provider.
 
-### PUT /api/channels/:id/download-policy
+### PUT /api/channels/:id/sources/:source/provider
 
-Set the provider policy for a monitored profile. Posts that later scans queue for this profile take the policy. Posts already queued keep theirs. The policy is stored in SQLite only and is not written to `channels.txt`.
+Set the download provider of one monitored source (`profile` or `likes`). Posts that later scans queue for this source take it. Posts already queued keep theirs. The provider is stored in SQLite only and is not written to `channels.txt`.
 
-- Body: `{ "policy": { "video"?: {"provider"?, "fallback"?}, "photo"?: {"provider"?, "fallback"?} } }`
-- Only the kinds and fields sent change. Responds with the full stored policy.
+- Body: `{ "provider": "auto"|"musicaldown"|"yt-dlp"|"gallery-dl" }`
+- Responds with the saved provider.
+
+## Users
+
+### GET /api/users
+
+List every channel with `posts_count` (archived posts), `likes_count` (saved likes list entries), `last_archived_at`, and `sources.profile` / `sources.likes` monitoring flags.
+
+### GET /api/users/:id
+
+Get one user. Responds 404 for an unknown channel.
+
+### GET /api/users/:id/likes
+
+Page through the user's saved likes list, newest post ID first.
+
+- Query params: `page` (default 1), `limit` (default 24, max 100)
+- Each entry has `post_id`, `url`, `author_channel_id`, `media_kind`, `is_stale` (missing from the latest complete likes scan), `archived`, and `post` (`id`, `type`, `title`, `thumbnail_path`, `has_file`) when archived.
 
 ### DELETE /api/channels/:id
 

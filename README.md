@@ -195,17 +195,25 @@ The Profiles tab manages monitored TikTok profiles. Adding a profile:
 4. Queues an immediate profile scan.
 
 Stopping monitoring keeps existing archived media and only sets the profile inactive.
+The Profiles tab lists only monitored profiles.
 
-Select a profile's name, avatar, or **View media** button to browse that creator's
-archived media directly in Profiles. The gallery supports search, media filters,
-sorting, pagination, video playback, slideshows, and downloads. Filters stay scoped
-to that profile even when reset. **Back to profiles** returns to the list.
+### Users
+
+The Users tab lists every channel with its monitored Profile and Likes state, archived post
+count, liked-video count, and last archived time. Select a row or **View** to open that user:
+
+- **Profile posts** shows the videos and slideshows the user authored.
+- **Liked videos** shows the user's saved likes list. Entries missing from the latest complete
+  likes scan stay in the list, marked **Removed from likes**.
+
+Archived files are stored per author (`<author>/videos/` and `<author>/photos/<post>/`), not per
+monitored profile. Files archived before this change stay where they are.
 
 ### Download
 
 The Download tab queues a single media URL with a provider choice for each kind. The Video column (default `ytdlp`) handles videos and any link without a `/photo/` path. The Photo column (default `gallery-dl`) handles TikTok `/photo/` posts. Each column has a fallback checkbox, on by default: when a provider fails, the next provider that supports the link is tried, and the job log shows progress such as `Trying gallery-dl (2/3)...`. With fallback off, the first provider's error ends the job and you can retry with another provider from the queue. TikTok profile URLs still become `channel` jobs.
 
-Each monitored profile has the same Video and Photo provider choices in the Profiles tab. New posts from a profile's scans use its choices, and queued posts keep the choices they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
+Each monitored source (a profile's Profile or Likes list) has its own download provider in the Profiles tab: `auto` (the fallback chain), `musicaldown`, `yt-dlp`, or `gallery-dl`. A named provider is tried alone; for photo posts `yt-dlp` cannot serve, the photo default applies. New posts from a source's scans use its provider, and queued posts keep the provider they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
 
 ### Cookies
 
@@ -221,10 +229,13 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/channels` | List channels with archive counts |
+| `GET` | `/api/channels` | List channels with archive counts and each source's provider |
+| `GET` | `/api/users` | List users (channels) with monitoring state and counts |
+| `GET` | `/api/users/:id` | Get one user |
+| `GET` | `/api/users/:id/likes` | Page through a user's saved likes list (`page`, `limit`) |
 | `GET` | `/api/status` | Server, queue, monitor, tool, and storage status |
-| `POST` | `/api/channels` | Add or reactivate a monitored profile; accepts optional `policy` |
-| `PUT` | `/api/channels/:id/download-policy` | Set the Video or Photo provider policy for a monitored profile |
+| `POST` | `/api/channels` | Add or reactivate a monitored profile; accepts optional `provider` for its sources |
+| `PUT` | `/api/channels/:id/sources/:source/provider` | Set the download provider of one monitored source |
 | `DELETE` | `/api/channels/:id` | Stop monitoring a profile |
 | `GET` | `/api/posts` | List archived posts with pagination and filters |
 | `GET` | `/api/posts/random` | Pick one random post matching the supplied filters |

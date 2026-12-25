@@ -38,3 +38,39 @@ export const readStoredPolicy = (text) => {
 
 export const serializeDownloadPolicy = (policy) =>
   policy ? JSON.stringify(policy) : null;
+
+export const SOURCE_PROVIDERS = Object.freeze(['auto', 'musicaldown', 'yt-dlp', 'gallery-dl']);
+export const DEFAULT_SOURCE_PROVIDER = 'auto';
+
+const REGISTRY_ID_FOR_SOURCE_PROVIDER = Object.freeze({ 'yt-dlp': 'ytdlp' });
+const SOURCE_PROVIDER_FOR_REGISTRY_ID = Object.freeze({
+  ytdlp: 'yt-dlp',
+  musicaldown: 'musicaldown',
+  'gallery-dl': 'gallery-dl',
+});
+
+/**
+ * Per-kind policy for one monitored source's provider. 'auto' is the registry
+ * default chain. A named provider is tried alone for each kind it serves; a kind
+ * it cannot serve (yt-dlp for photos) takes that kind's default policy.
+ *
+ * @param {string|null|undefined} sourceProvider - one of SOURCE_PROVIDERS
+ * @param {(providerId: string, kind: string) => boolean} supportsKind
+ */
+export const policyForSourceProvider = (sourceProvider, supportsKind) => {
+  if (!sourceProvider || sourceProvider === DEFAULT_SOURCE_PROVIDER) {
+    return resolveDownloadPolicy(null);
+  }
+  const providerId = REGISTRY_ID_FOR_SOURCE_PROVIDER[sourceProvider] ?? sourceProvider;
+  const choiceFor = (kind) => (supportsKind(providerId, kind)
+    ? { provider: providerId, fallback: false }
+    : { ...DEFAULT_DOWNLOAD_POLICY[kind] });
+  return { video: choiceFor('video'), photo: choiceFor('photo') };
+};
+
+/** The source provider that best matches a stored per-profile policy (used once, by the migration). */
+export const sourceProviderFromPolicy = (policy) => {
+  const resolved = resolveDownloadPolicy(policy);
+  if (resolved.video.fallback) return DEFAULT_SOURCE_PROVIDER;
+  return SOURCE_PROVIDER_FOR_REGISTRY_ID[resolved.video.provider] ?? DEFAULT_SOURCE_PROVIDER;
+};

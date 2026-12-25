@@ -239,30 +239,53 @@
   font: var(--md-sys-typescale-title-medium);
 }
 
-.policy-column-compact {
-  padding: var(--space-3);
-}
-
-.policy-column-compact h3 {
-  font: var(--md-sys-typescale-label-large);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .provider-picker {
   display: grid;
   gap: var(--space-2);
 }
 
-.profile-policy {
+.profile-providers {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-3);
+  align-items: end;
+}
+
+.profile-providers .muted-cell {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+ul.profile-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.profile-item-clickable {
+  cursor: pointer;
+}
+
+.profile-item-clickable:hover {
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.liked-thumbnail {
+  width: 56px;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  border-radius: var(--shape-sm);
+  background: var(--md-sys-color-surface-container);
+}
+
+.user-detail {
+  display: grid;
+  gap: var(--space-4);
 }
 
 @media (max-width: 599px) {
-  .policy-grid,
-  .profile-policy {
+  .policy-grid {
     grid-template-columns: 1fr;
   }
 }
