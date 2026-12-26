@@ -3,19 +3,43 @@
  * Each function accepts database helpers (dbRun, dbGet, dbAll) for dependency injection.
  */
 
+// Channels with at least one monitored source (the Monitored profiles list).
+const MONITORED_CHANNEL_WHERE =
+  'WHERE EXISTS (SELECT 1 FROM channel_sources cs WHERE cs.channel_id = c.id AND cs.is_monitored = 1)';
+
+// SQL placeholders for an IN (...) list.
+const placeholders = (values) => values.map(() => '?').join(', ');
+
 /**
- * List all channels with their post counts.
+ * List channels with their post counts, optionally one page of them.
+ * Without limit the full list is returned.
  * @param {Function} dbAll
+ * @param {{monitoredOnly?: boolean, limit?: number, offset?: number}} [options]
  * @returns {Promise<Array>}
  */
-export const listChannels = (dbAll) =>
-  dbAll(`
+export const listChannels = (dbAll, { monitoredOnly = false, limit, offset } = {}) =>
+  dbAll(
+    `
     SELECT c.*, COUNT(p.id) as downloaded_count
     FROM channels c
     LEFT JOIN posts p ON c.id = p.channel_id
+    ${monitoredOnly ? MONITORED_CHANNEL_WHERE : ''}
     GROUP BY c.id
     ORDER BY c.is_monitored DESC, c.id ASC
-  `);
+    ${limit === undefined ? '' : 'LIMIT ? OFFSET ?'}
+  `,
+    limit === undefined ? [] : [limit, offset],
+  );
+
+/**
+ * Count channels, optionally only those with a monitored source.
+ * @param {Function} dbGet
+ * @param {{monitoredOnly?: boolean}} [options]
+ * @returns {Promise<number>}
+ */
+export const countChannels = (dbGet, { monitoredOnly = false } = {}) =>
+  dbGet(`SELECT COUNT(*) AS total FROM channels c ${monitoredOnly ? MONITORED_CHANNEL_WHERE : ''}`, [])
+    .then((row) => row?.total || 0);
 
 /**
  * Get a single channel by its ID (TikTok @handle).
@@ -127,21 +151,43 @@ export const countChannelPosts = (dbGet, channelId) =>
  * @param {Function} dbAll
  * @returns {Promise<Array>}
  */
-export const listChannelSources = (dbAll) =>
-  dbAll('SELECT * FROM channel_sources ORDER BY channel_id ASC, source ASC');
+/**
+ * Profile sources for every channel, or only for the given channel ids (null = all).
+ * @param {Function} dbAll
+ * @param {string[]|null} [channelIds=null]
+ * @returns {Promise<Array>}
+ */
+export const listChannelSources = (dbAll, channelIds = null) => {
+  if (channelIds === null) return dbAll('SELECT * FROM channel_sources ORDER BY channel_id ASC, source ASC');
+  if (channelIds.length === 0) return Promise.resolve([]);
+  return dbAll(
+    `SELECT * FROM channel_sources WHERE channel_id IN (${placeholders(channelIds)}) ORDER BY channel_id ASC, source ASC`,
+    channelIds,
+  );
+};
 
 /**
  * Count archived posts per channel and source (joins posts so stale links are ignored).
  * @param {Function} dbAll
  * @returns {Promise<Array<{channel_id: string, source: string, count: number}>>}
  */
-export const listChannelSourceCounts = (dbAll) =>
-  dbAll(`
+/**
+ * Archived post counts per channel and source, for every channel or the given ids (null = all).
+ * @param {Function} dbAll
+ * @param {string[]|null} [channelIds=null]
+ * @returns {Promise<Array<{channel_id: string, source: string, count: number}>>}
+ */
+export const listChannelSourceCounts = (dbAll, channelIds = null) => {
+  if (channelIds !== null && channelIds.length === 0) return Promise.resolve([]);
+  const scope = channelIds === null ? '' : `WHERE ps.channel_id IN (${placeholders(channelIds)})`;
+  return dbAll(`
     SELECT ps.channel_id, ps.source, COUNT(*) AS count
     FROM post_sources ps
     JOIN posts p ON p.id = ps.post_id
+    ${scope}
     GROUP BY ps.channel_id, ps.source
-  `);
+  `, channelIds ?? []);
+};
 
 /**
  * Get one profile source row.

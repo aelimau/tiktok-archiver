@@ -6,7 +6,10 @@ Base URL: `http://localhost:8080`
 
 ### GET /api/channels
 
-List all channels with download counts.
+List channels with download counts.
+
+- Query params: `page`, `limit` (default 24, max 100), `monitored=1` (only profiles with a monitored source). With `page` or `limit`, responds `{ "channels": [...], "total", "page", "limit" }`, one page at a time (the Monitored profiles page uses `monitored=1&page&limit`).
+- Without `page` or `limit`, responds with a plain array of every channel (the Archive profile filters use this).
 
 ### POST /api/channels
 
@@ -26,7 +29,10 @@ Set the download provider of one monitored source (`profile`, `likes`, or `repos
 
 ### GET /api/users
 
-List every channel with `posts_count` (archived posts), `likes_count` (saved likes list entries), `last_archived_at`, and `sources.profile` / `sources.likes` / `sources.reposts` monitoring flags.
+List channels with `posts_count` (archived posts), `likes_count` (saved likes list entries), `last_archived_at`, and `sources.profile` / `sources.likes` / `sources.reposts` monitoring flags. Monitored channels come first.
+
+- Query params: `page` (default 1), `limit` (default 24, max 100)
+- Responds `{ "users": [...], "total", "page", "limit" }`.
 
 ### GET /api/users/:id
 
@@ -67,9 +73,10 @@ Download a specific media file by index.
 
 ### GET /api/queue
 
-List active and historical jobs.
+List active and historical jobs, one page of each.
 
-- Query params: `status`, `type` (`channel` or `post`)
+- Query params: `status`, `type` (`channel` or `post`), `active_page` and `history_page` (default 1), `limit` (default 25, max 100)
+- Responds with `active` and `history` (only the requested page of each), plus `activeTotal` and `historyTotal` for the pagers.
 - Each item includes `kind` (`video` or `photo`), the policy column its URL routes to.
 
 ### GET /api/queue/:id/logs
@@ -118,7 +125,7 @@ Current providers: `ytdlp` (video), `musicaldown` (video and photo, TikTok URLs 
 Submit a URL for downloading.
 
 - Body: `{ "url": "...", "policy"?: Policy }`
-- `Policy` is `{ "video"?: {"provider"?, "fallback"?}, "photo"?: {"provider"?, "fallback"?} }`. A photo-only provider cannot be chosen for the video column, and the reverse is rejected with `400 INVALID_BODY`. Omitted fields use the defaults: `ytdlp` with fallback for video, `gallery-dl` with fallback for photo.
+- `Policy` is `{ "video"?: {"provider"?, "fallback"?}, "photo"?: {"provider"?, "fallback"?} }`. A photo-only provider cannot be chosen for the video column, and the reverse is rejected with `400 INVALID_BODY`. Omitted fields use the defaults: `ytdlp` with fallback for video, `gallery-dl` with fallback for photo. With `fallback: false`, a failed video attempt on a non-`ytdlp` provider is retried once on `ytdlp` (with cookies) only when yt-dlp reports the post as private.
 - URLs with a `/photo/` path use the photo column. Every other URL uses the video column.
 - Response includes the resolved `policy` and the queued `job`. It replaces the former `downloader` field.
 

@@ -112,6 +112,47 @@ test('listChannels reports both sources with their monitoring state', async (t) 
   );
 });
 
+test('listChannelPage pages monitored profiles with a total and their sources', async (t) => {
+  const { profiles } = await setup(t);
+  await profiles.monitorProfile('@alice', ['profile']);
+  await profiles.monitorProfile('@bob', ['profile', 'likes']);
+  await profiles.monitorProfile('@carol', ['profile']);
+  await profiles.stopMonitoring('@carol');
+
+  const first = await profiles.listChannelPage({ monitored: true, limit: 1, offset: 0 });
+  const second = await profiles.listChannelPage({ monitored: true, limit: 1, offset: 1 });
+  const everyone = await profiles.listChannelPage({ monitored: false, limit: 10, offset: 0 });
+
+  assert.equal(first.total, 2);
+  assert.deepEqual(first.channels.map((channel) => channel.id), ['@alice']);
+  assert.deepEqual(second.channels.map((channel) => channel.id), ['@bob']);
+  assert.deepEqual(
+    second.channels[0].sources.map((source) => [source.source, source.is_monitored]),
+    [['profile', 1], ['likes', 1], ['reposts', 0]],
+  );
+  assert.equal(everyone.total, 3);
+});
+test('monitor scans only sources whose last finished check is older than the interval', async (t) => {
+  const { database, profiles, queued } = await setup(t);
+  await profiles.monitorProfile('@alice', ['profile']);
+
+  await profiles.runMonitor();
+  assert.equal(queued.length, 1, 'a source never checked is due');
+
+  // Queuing a scan does not count as checked; only a finished attempt does.
+  await profiles.runMonitor();
+  assert.equal(queued.length, 2, 'a queued but unfinished scan is still due');
+
+  await database.run('UPDATE channel_sources SET last_checked_at = ? WHERE channel_id = ?', [new Date().toISOString(), '@alice']);
+  await profiles.runMonitor();
+  assert.equal(queued.length, 2, 'a source checked just now is not due');
+
+  const sevenHoursAgo = new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString();
+  await database.run('UPDATE channel_sources SET last_checked_at = ? WHERE channel_id = ?', [sevenHoursAgo, '@alice']);
+  await profiles.runMonitor();
+  assert.equal(queued.length, 3, 'a source last checked long ago is due again');
+});
+
 test('startSource resumes a stopped source for an existing profile', async (t) => {
   const { database, profiles } = await setup(t);
   await profiles.monitorProfile('@alice', ['profile']);

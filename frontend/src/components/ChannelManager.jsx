@@ -4,6 +4,7 @@ import Button from "./ui/Button";
 import Alert from "./ui/Alert";
 import EmptyState from "./ui/EmptyState";
 import Icon from "./ui/Icon";
+import Pager from "./ui/Pager";
 import { Field } from "./ui/Field";
 import { requestJson } from "../utils/api";
 import { SOURCE_PROVIDER_OPTIONS, sourceProviderLabel } from "../utils/downloadPolicy";
@@ -18,9 +19,13 @@ const SOURCES = [
 
 const sourceLabel = (value) => SOURCES.find((source) => source.value === value)?.label || value;
 
+const PROFILE_PAGE_SIZE = 12;
+
 export default function ChannelManager({ onNavigateToQueue }) {
   const [stopTarget, setStopTarget] = useState(null);
   const [channels, setChannels] = useState([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [newUrl, setNewUrl] = useState("");
   const [newSources, setNewSources] = useState({ profile: true, likes: false, reposts: false });
   const [newProvider, setNewProvider] = useState(SOURCE_PROVIDER_OPTIONS[0].value);
@@ -30,16 +35,25 @@ export default function ChannelManager({ onNavigateToQueue }) {
   const [urlError, setUrlError] = useState("");
   const [providerSavingId, setProviderSavingId] = useState("");
   const selectedSources = SOURCES.map((source) => source.value).filter((value) => newSources[value]);
-  const monitoredChannels = channels.filter((channel) => channel.sources.some((item) => item.is_monitored));
 
-  const fetchChannels = async () => {
-    const data = await requestJson("/api/channels", {}, "Failed to load profiles");
-    setChannels(Array.isArray(data) ? data : []);
+
+  // One page of monitored profiles. Mutations re-run the current page.
+  const fetchChannels = async (targetPage = page) => {
+    const params = new URLSearchParams({ monitored: "1", page: String(targetPage), limit: String(PROFILE_PAGE_SIZE) });
+    const data = await requestJson(`/api/channels?${params}`, {}, "Failed to load profiles");
+    const lastPage = Math.max(1, Math.ceil((data.total || 0) / PROFILE_PAGE_SIZE));
+    // Stopping the last monitored source on a page shrinks the list; step back to the last page.
+    if (targetPage > lastPage) {
+      setPage(lastPage);
+      return;
+    }
+    setChannels(Array.isArray(data.channels) ? data.channels : []);
+    setTotal(data.total || 0);
   };
 
   useEffect(() => {
     fetchChannels().catch((err) => setError(err.message));
-  }, []);
+  }, [page]);
 
   const toggleNewSource = (value) => {
     setNewSources((current) => ({ ...current, [value]: !current[value] }));
@@ -68,7 +82,8 @@ export default function ChannelManager({ onNavigateToQueue }) {
       setNewUrl("");
       const labels = (data.sources || selectedSources).map(sourceLabel).join(" and ");
       setMessage(`${data.channelId} queued for ${labels}.`);
-      await fetchChannels();
+      setPage(1);
+      await fetchChannels(1);
 
       if (onNavigateToQueue) {
         setTimeout(onNavigateToQueue, 700);
@@ -204,17 +219,17 @@ export default function ChannelManager({ onNavigateToQueue }) {
         <div className="section-heading">
           <div>
             <h2>Monitored profiles</h2>
-            <p>{monitoredChannels.length} monitored. Browse each creator's posts and likes on the Users page.</p>
+            <p>{total} monitored. Browse each creator's posts and likes on the Users page.</p>
           </div>
         </div>
 
-        {monitoredChannels.length === 0 ? (
+        {total === 0 ? (
           <EmptyState icon="group" title="No profiles monitored yet">
             <p>Added profiles are scanned periodically and their downloaded posts appear in Archive.</p>
           </EmptyState>
         ) : (
           <div className="profile-list">
-            {monitoredChannels.map((chan) => (
+            {channels.map((chan) => (
               <article key={chan.id} className="profile-item">
                 <div className="channel-row-name">
                   <span className={`channel-avatar-fallback avatar-tone-${getAvatarTone(chan.username)}`} aria-hidden="true">
@@ -292,6 +307,7 @@ export default function ChannelManager({ onNavigateToQueue }) {
             ))}
           </div>
         )}
+        <Pager label="Monitored profiles" page={page} pageSize={PROFILE_PAGE_SIZE} total={total} onPage={setPage} />
       </section>
     </div>
   );

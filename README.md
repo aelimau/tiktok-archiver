@@ -5,7 +5,7 @@ TikTok Archiver is a self-hosted media archive for TikTok profiles, individual v
 ## What It Does
 
 - Monitor TikTok profiles listed in the web UI or `data/channels.txt`.
-- Scan monitored profiles every six hours and queue newly discovered posts.
+- Scan monitored profiles and queue newly discovered posts. A source is rescanned once its last finished scan is more than six hours old, so restarts do not trigger scans.
 - Download individual TikTok video, photo slideshow, gallery, and generic supported URLs on demand.
 - Store archive metadata in SQLite at `data/tiktok.db`.
 - Store media files on disk under `downloads/username/`.
@@ -212,7 +212,7 @@ monitored profile. Files archived before this change stay where they are.
 
 ### Download
 
-The Download tab queues a single media URL with a provider choice for each kind. The Video column (default `ytdlp`) handles videos and any link without a `/photo/` path. The Photo column (default `gallery-dl`) handles TikTok `/photo/` posts. Each column has a fallback checkbox, on by default: when a provider fails, the next provider that supports the link is tried, and the job log shows progress such as `Trying gallery-dl (2/3)...`. With fallback off, the first provider's error ends the job and you can retry with another provider from the queue. TikTok profile URLs still become `channel` jobs.
+The Download tab queues a single media URL with a provider choice for each kind. The Video column (default `ytdlp`) handles videos and any link without a `/photo/` path. The Photo column (default `gallery-dl`) handles TikTok `/photo/` posts. Each column has a fallback checkbox, on by default: when a provider fails, the next provider that supports the link is tried, and the job log shows progress such as `Trying gallery-dl (2/3)...`. With fallback off, the first provider's error ends the job and you can retry with another provider from the queue. One exception: if a video fails on a provider other than `ytdlp` and yt-dlp reports the post as private, the job retries once on `ytdlp` using your cookies file. Public failures and photo posts are not retried. TikTok profile URLs still become `channel` jobs.
 
 Each monitored source (a profile's Profile, Likes, or Reposts list) has its own download provider in the Profiles tab: `auto` (the fallback chain), `musicaldown`, `yt-dlp`, or `gallery-dl`. A named provider is tried alone; for photo posts `yt-dlp` cannot serve, the photo default applies. New posts from a source's scans use its provider, and queued posts keep the provider they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
 
@@ -230,8 +230,8 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/channels` | List channels with archive counts and each source's provider |
-| `GET` | `/api/users` | List users (channels) with monitoring state and counts |
+| `GET` | `/api/channels` | List channels with archive counts and each source's provider; `page`, `limit`, `monitored=1` return one page of monitored profiles |
+| `GET` | `/api/users` | List users (channels) with monitoring state and counts, one page at a time (`page`, `limit`) |
 | `GET` | `/api/users/:id` | Get one user |
 | `GET` | `/api/users/:id/likes` | Page through a user's saved likes list (`page`, `limit`) |
 | `GET` | `/api/status` | Server, queue, monitor, tool, and storage status |
@@ -245,7 +245,7 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 | `GET` | `/api/posts/:id/files/:index/download` | Download one file from a gallery-style archive item |
 | `POST` | `/api/download-url` | Queue an arbitrary TikTok profile or media URL; accepts optional per-kind `policy` |
 | `GET` | `/api/providers` | List download providers, optionally filtered with `?kind=video` or `?kind=photo` |
-| `GET` | `/api/queue` | List active and recent jobs |
+| `GET` | `/api/queue` | List active and recent jobs, one page of each (`active_page`, `history_page`, `limit`) |
 | `GET` | `/api/queue/:id/logs` | Read a job log |
 | `POST` | `/api/queue/:id/cancel` | Cancel a pending or active job |
 | `POST` | `/api/queue/:id/retry` | Requeue a failed or cancelled job; accepts optional `policy` to change its provider |
@@ -260,7 +260,7 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 
 - The queue currently runs in-process and processes one job at a time.
 - Job logs are kept in `download_job_logs` and the legacy `log_output` field is capped to avoid unbounded row growth.
-- A background monitor starts immediately on boot and repeats every six hours.
+- A background monitor checks every 10 minutes and queues a scan for each source whose last finished scan is more than six hours old. It also runs once on boot, under the same rule.
 - The header shows one health signal from `/api/status`. Activity → System details contains worker, monitor, downloader-tool, storage, and uptime state.
 - Navigation uses hash links with browser Back/Forward support. A keyboard skip link moves directly to the current view.
 - Activity polls every three seconds while jobs are active and every ten seconds while idle; queue and log polling pause in hidden tabs. Stop, Cancel, Delete, and Clear completed use a confirmation dialog before changing records.

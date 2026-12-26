@@ -145,6 +145,23 @@ test('a profile scan queues each new post with its source provider', async () =>
   await database.close();
 });
 
+test('a finished scan records its check time on the monitored source', async () => {
+  const { database, queue } = await setupQueue({
+    scanProfile: async () => [],
+  });
+  await insertSource(database, '@alice', 'profile');
+
+  const created = await queue.enqueue('https://www.tiktok.com/@alice', 'channel', { source: 'profile', channelId: '@alice' });
+  await waitForJobStatus(database, created.id, 'completed');
+  await waitFor(() => !queue.state().isProcessing);
+
+  const row = await database.get(
+    "SELECT last_checked_at FROM channel_sources WHERE channel_id = '@alice' AND source = 'profile'",
+  );
+  assert.ok(row.last_checked_at);
+  await database.close();
+});
+
 test('a likes scan records every entry and never flags one a later scan misses', async () => {
   let entries = [
     { id: '51', url: 'https://www.tiktok.com/@dana/video/51', media_kind: 'video' },
@@ -239,6 +256,29 @@ test('a retry with a policy replaces the policy for the kinds it names', async (
     video: { provider: 'ytdlp', fallback: true },
     photo: { provider: 'musicaldown', fallback: true },
   });
+  await waitFor(() => !queue.state().isProcessing);
+  await database.close();
+});
+
+test('a retry with a chosen provider overrides the source provider the job was queued with', async () => {
+  const calls = [];
+  const { database, queue } = await setupQueue({
+    downloadPost: async (url, onProgress, options) => {
+      calls.push({ provider: options.provider, policy: options.policy });
+      if (calls.length === 1) throw new Error('Unsupported URL: first attempt');
+    },
+  });
+
+  const created = await queue.enqueue('https://www.tiktok.com/@erin/video/51', 'post', { provider: 'musicaldown' });
+  await waitForJobStatus(database, created.id, 'failed');
+
+  await queue.retry(created.id, { policy: { video: { provider: 'ytdlp', fallback: false } } });
+  await waitForJobStatus(database, created.id, 'completed');
+
+  assert.equal(calls[1].provider, undefined);
+  assert.deepEqual(calls[1].policy.video, { provider: 'ytdlp', fallback: false });
+  const job = await database.get('SELECT provider FROM download_jobs WHERE id = ?', [created.id]);
+  assert.equal(job.provider, null);
   await waitFor(() => !queue.state().isProcessing);
   await database.close();
 });

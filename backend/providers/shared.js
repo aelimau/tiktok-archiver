@@ -78,10 +78,12 @@ export const spawnCapture = ({ command, args, label, options, env = {} }) =>
     });
   });
 
-// Post metadata from yt-dlp without downloading.
+// Post metadata from yt-dlp without downloading. Cookies are sent unless
+// options.useCookies is false.
 export const getMetadata = (url, options = {}) => {
   return new Promise((resolve, reject) => {
-    const args = ['--dump-json', '--skip-download', '--no-warnings', ...cookieArgs(), url];
+    const cookies = options.useCookies === false ? [] : cookieArgs();
+    const args = ['--dump-json', '--skip-download', '--no-warnings', ...cookies, url];
 
     const proc = spawn('yt-dlp', args);
     registerProcess(proc, options);
@@ -112,6 +114,26 @@ export const getMetadata = (url, options = {}) => {
       }
     });
   });
+};
+
+// yt-dlp's message for a private post (TikTok status 10216). Account-level privacy
+// ("This user's account is private") is deliberately not matched.
+const PRIVATE_POST_PATTERN = /you do not have permission to view this post|private (video|post)/i;
+
+export const isPrivatePostError = (message) => PRIVATE_POST_PATTERN.test(String(message || ''));
+
+/**
+ * Ask yt-dlp, anonymously, whether a post is private. Cookies stay off: a private
+ * post the cookies account can see would otherwise look public. Never throws;
+ * any failure other than the private-post message resolves false.
+ */
+export const probePrivate = async (url) => {
+  try {
+    await getMetadata(url, { useCookies: false });
+    return false;
+  } catch (error) {
+    return isPrivatePostError(error.message);
+  }
 };
 
 // Metadata only enriches a download, so a failed lookup is not fatal.

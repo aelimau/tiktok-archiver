@@ -3,6 +3,7 @@ import MediaBrowser from "./MediaBrowser";
 import Alert from "./ui/Alert";
 import Button from "./ui/Button";
 import EmptyState from "./ui/EmptyState";
+import Pager from "./ui/Pager";
 import Icon from "./ui/Icon";
 import { requestJson } from "../utils/api";
 import { formatDateTime } from "../utils/format";
@@ -14,6 +15,7 @@ const USER_TABS = [
   { value: "reposts", label: "Reposts" },
 ];
 const LIKES_PAGE_SIZE = 24;
+const USER_PAGE_SIZE = 24;
 
 const monitorBadge = (label, monitored) => (
   <span className={`state-badge ${monitored ? "ok" : "muted"}`}>
@@ -31,15 +33,27 @@ function UserAvatar({ username }) {
 }
 
 function UserList({ onOpenUser }) {
+  const [page, setPage] = useState(1);
   const [users, setUsers] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let current = true;
-    requestJson("/api/users", {}, "Failed to load users")
+    setLoading(true);
+    setError("");
+    requestJson(`/api/users?page=${page}&limit=${USER_PAGE_SIZE}`, {}, "Failed to load users")
       .then((data) => {
-        if (current) setUsers(Array.isArray(data) ? data : []);
+        if (!current) return;
+        const lastPage = Math.max(1, Math.ceil((data.total || 0) / USER_PAGE_SIZE));
+        // Channels can be removed between requests; step back to the last page that still has rows.
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
+        setUsers(Array.isArray(data.users) ? data.users : []);
+        setTotal(data.total || 0);
       })
       .catch((requestError) => {
         if (current) setError(requestError.message);
@@ -50,18 +64,18 @@ function UserList({ onOpenUser }) {
     return () => {
       current = false;
     };
-  }, []);
+  }, [page]);
 
   return (
     <section className="panel">
       <div className="section-heading">
         <div>
           <h2>Users</h2>
-          <p>{loading ? "Loading users..." : `${users.length} users. Select one to see their posts and likes.`}</p>
+          <p>{loading ? "Loading users..." : `${total} users. Select one to see their posts and likes.`}</p>
         </div>
       </div>
       {error ? <Alert tone="error">{error}</Alert> : null}
-      {!loading && !error && users.length === 0 ? (
+      {!loading && !error && total === 0 ? (
         <EmptyState icon="person" title="No users yet">
           <p>Users appear here once a profile is monitored or a post from them is archived.</p>
         </EmptyState>
@@ -108,6 +122,7 @@ function UserList({ onOpenUser }) {
           ))}
         </ul>
       ) : null}
+      <Pager label="Users" page={page} pageSize={USER_PAGE_SIZE} total={total} onPage={setPage} />
     </section>
   );
 }

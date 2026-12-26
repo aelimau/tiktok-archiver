@@ -1,6 +1,6 @@
 import { ApiError } from './validation.js';
 import { countLikedEntries, listLikedEntries } from './repositories/liked-entry-repository.js';
-import { getUserRow, listUserRows } from './repositories/user-repository.js';
+import { countUserRows, getUserRow, listUserRows } from './repositories/user-repository.js';
 
 const toUser = (row) => ({
   id: row.id,
@@ -46,7 +46,13 @@ const toLikeEntry = (row) => ({
 export const createUserDirectory = ({ database }) => {
   const { all, get } = database;
 
-  const list = async () => (await listUserRows(all)).map(toUser);
+  const list = async ({ limit, offset, page }) => {
+    const [rows, total] = await Promise.all([
+      listUserRows(all, { limit, offset }),
+      countUserRows(get),
+    ]);
+    return { users: rows.map(toUser), total, page, limit };
+  };
 
   const requireUser = async (id) => {
     const row = await getUserRow(get, id);

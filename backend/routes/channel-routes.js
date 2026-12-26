@@ -1,6 +1,7 @@
 import { asyncRoute } from '../middleware/async-handler.js';
 import {
   ApiError,
+  parsePageQuery,
   parseProviderBody,
   parseSourceParam,
   parseSourcesBody,
@@ -17,7 +18,15 @@ export const createChannelRoutes = (router, monitoredProfiles, queue) => {
   router.get(
     '/',
     asyncRoute(async (req, res) => {
-      res.json(await monitoredProfiles.listChannels());
+      // Without page or limit the full list is returned; the Archive profile filters use it.
+      if (req.query.page === undefined && req.query.limit === undefined) {
+        res.json(await monitoredProfiles.listChannels());
+        return;
+      }
+      const { page, limit, offset } = parsePageQuery(req.query);
+      const monitored = String(req.query.monitored || '') === '1';
+      const result = await monitoredProfiles.listChannelPage({ monitored, limit, offset });
+      res.json({ ...result, page, limit });
     }),
   );
 

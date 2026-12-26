@@ -1,6 +1,6 @@
 import path from 'path';
 import { createVideoArchiveBase } from '../archive-naming.js';
-import { requireTikTokUsername, resolveIdentity, uploadDateFromMetadata } from '../identity.js';
+import { requireTikTokUsername, resolveIdentity } from '../identity.js';
 import { resolveMediaKind } from '../media-kind.js';
 import { buildBrowserVideoArgs } from '../yt-dlp-options.js';
 import { collectMediaFiles, isVideoFile } from '../utils/media-files.js';
@@ -17,7 +17,6 @@ const acquire = async ({ url, stagingDir, onProgress, onProcess }) => {
   const channelId = identity.channelId || requireTikTokUsername(url, metadata);
   const outputBase = createVideoArchiveBase({
     creator: channelId,
-    uploadDate: uploadDateFromMetadata(metadata),
     postId: identity.postId,
   });
 

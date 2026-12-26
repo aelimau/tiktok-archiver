@@ -189,5 +189,24 @@ export const parseQueueQuery = (query) => {
     throw new ApiError(400, 'INVALID_QUERY', 'type is not supported');
   }
 
-  return { status, type };
+  const activePage = Number.parseInt(query.active_page || '1', 10);
+  const historyPage = Number.parseInt(query.history_page || '1', 10);
+  const limit = Number.parseInt(query.limit || '25', 10);
+  if (!Number.isInteger(activePage) || activePage < 1) {
+    throw new ApiError(400, 'INVALID_QUERY', 'active_page must be a positive integer');
+  }
+  if (!Number.isInteger(historyPage) || historyPage < 1) {
+    throw new ApiError(400, 'INVALID_QUERY', 'history_page must be a positive integer');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ApiError(400, 'INVALID_QUERY', 'limit must be between 1 and 100');
+  }
+
+  return {
+    status,
+    type,
+    limit,
+    activeOffset: (activePage - 1) * limit,
+    historyOffset: (historyPage - 1) * limit,
+  };
 };

@@ -46,13 +46,14 @@ const createCatalog = ({ saveError = null } = {}) => {
   };
 };
 
-const setup = (t, adapters, { catalog = createCatalog() } = {}) => {
+const setup = (t, adapters, { catalog = createCatalog(), probePrivate = async () => false } = {}) => {
   const downloadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'acquire-'));
   t.after(() => fs.rmSync(downloadsDir, { recursive: true, force: true }));
   const acquisition = createAcquisition({
     registry: createProviderRegistry(adapters),
     catalog,
     downloadsDir,
+    probePrivate,
   });
   return { acquisition, catalog, downloadsDir };
 };
@@ -311,4 +312,135 @@ test('buildFallbackChain keeps the preferred provider first and respects fallbac
   assert.deepEqual(buildFallbackChain({ provider: 'z', fallback: true }, [a, c]), [a, c]);
   assert.throws(() => buildFallbackChain({ provider: 'z', fallback: false }, [a]), /Unsupported URL/);
   assert.throws(() => buildFallbackChain({ provider: 'a', fallback: true }, []), /Unsupported URL/);
+});
+
+const recordingProbe = (answer) => {
+  const urls = [];
+  return {
+    urls,
+    probe: async (url) => {
+      urls.push(url);
+      return answer;
+    },
+  };
+};
+
+const musicaldownVideo = (calls, message) => fakeProvider({
+  id: 'musicaldown',
+  supports: (url) => /tiktok/.test(url),
+  acquire: fails(calls, 'musicaldown', message),
+});
+
+test('private rescue: a failed external video attempt retries on yt-dlp when yt-dlp reports the post private', async (t) => {
+  const calls = [];
+  const progress = [];
+  const probe = recordingProbe(true);
+  const { acquisition } = setup(t, [
+    fakeProvider({ id: 'ytdlp', kinds: ['video'], acquire: succeeds(calls, 'ytdlp', 'clip.jpg') }),
+    musicaldownVideo(calls, 'musicaldown returned neither video nor photo download links'),
+  ], { probePrivate: probe.probe });
+
+  const post = await acquisition.downloadPost(TIKTOK_VIDEO, (value, text) => progress.push(text), {
+    policy: { video: { provider: 'musicaldown', fallback: false } },
+  });
+
+  assert.deepEqual(calls, ['musicaldown', 'ytdlp']);
+  assert.deepEqual(probe.urls, [TIKTOK_VIDEO]);
+  assert.ok(progress.includes('Post is private. Retrying with yt-dlp (cookies)...'));
+  assert.equal(post.id, '101');
+});
+
+test('no rescue for a public failure: yt-dlp does not report the post private', async (t) => {
+  const calls = [];
+  const probe = recordingProbe(false);
+  const { acquisition } = setup(t, [
+    fakeProvider({ id: 'ytdlp', kinds: ['video'], acquire: succeeds(calls, 'ytdlp', 'clip.jpg') }),
+    musicaldownVideo(calls, 'musicaldown timed out'),
+  ], { probePrivate: probe.probe });
+
+  await assert.rejects(
+    () => acquisition.downloadPost(TIKTOK_VIDEO, () => {}, {
+      policy: { video: { provider: 'musicaldown', fallback: false } },
+    }),
+    { message: 'musicaldown timed out' },
+  );
+  assert.deepEqual(calls, ['musicaldown']);
+  assert.deepEqual(probe.urls, [TIKTOK_VIDEO]);
+});
+
+test('no rescue for photo posts, and the probe is never called', async (t) => {
+  const calls = [];
+  const probe = recordingProbe(true);
+  const { acquisition } = setup(t, [
+    fakeProvider({ id: 'ytdlp', kinds: ['video'], acquire: succeeds(calls, 'ytdlp', 'clip.jpg') }),
+    musicaldownVideo(calls, 'no photo links'),
+  ], { probePrivate: probe.probe });
+
+  await assert.rejects(
+    () => acquisition.downloadPost(TIKTOK_PHOTO, () => {}, {
+      policy: { photo: { provider: 'musicaldown', fallback: false } },
+    }),
+    { message: 'no photo links' },
+  );
+  assert.deepEqual(calls, ['musicaldown']);
+  assert.deepEqual(probe.urls, []);
+});
+
+test('yt-dlp as the preferred provider is never rescued again', async (t) => {
+  const calls = [];
+  const probe = recordingProbe(true);
+  const { acquisition } = setup(t, [
+    fakeProvider({ id: 'ytdlp', kinds: ['video'], acquire: fails(calls, 'ytdlp', 'ERROR: something else') }),
+  ], { probePrivate: probe.probe });
+
+  await assert.rejects(
+    () => acquisition.downloadPost(TIKTOK_VIDEO, () => {}, {
+      policy: { video: { provider: 'ytdlp', fallback: false } },
+    }),
+    { message: 'ERROR: something else' },
+  );
+  assert.deepEqual(calls, ['ytdlp']);
+  assert.deepEqual(probe.urls, []);
+});
+
+test('a failed rescue reports both attempts', async (t) => {
+  const calls = [];
+  const probe = recordingProbe(true);
+  const { acquisition } = setup(t, [
+    fakeProvider({
+      id: 'ytdlp',
+      kinds: ['video'],
+      acquire: fails(calls, 'ytdlp', 'You do not have permission to view this post'),
+    }),
+    musicaldownVideo(calls, 'no links'),
+  ], { probePrivate: probe.probe });
+
+  await assert.rejects(
+    () => acquisition.downloadPost(TIKTOK_VIDEO, () => {}, {
+      policy: { video: { provider: 'musicaldown', fallback: false } },
+    }),
+    {
+      message: 'Every download provider failed: musicaldown: no links | ytdlp: You do not have permission to view this post',
+    },
+  );
+  assert.deepEqual(calls, ['musicaldown', 'ytdlp']);
+});
+
+test('cancelling after an external failure stops before the probe', async (t) => {
+  const calls = [];
+  const probe = recordingProbe(true);
+  const { acquisition } = setup(t, [
+    fakeProvider({ id: 'ytdlp', kinds: ['video'], acquire: succeeds(calls, 'ytdlp', 'clip.jpg') }),
+    musicaldownVideo(calls, 'no links'),
+  ], { probePrivate: probe.probe });
+
+  await assert.rejects(
+    () => acquisition.downloadPost(TIKTOK_VIDEO, () => {}, {
+      policy: { video: { provider: 'musicaldown', fallback: false } },
+      isCancelled: async () => true,
+    }),
+    { message: 'Cancelled by user' },
+  );
+  assert.deepEqual(calls, ['musicaldown']);
+  assert.deepEqual(probe.urls, []);
 });

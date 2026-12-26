@@ -172,6 +172,7 @@ const startApp = async () => {
     });
   });
 
+  // Only sources whose last finished scan is older than the interval are queued.
   monitoredProfiles
     .runMonitor()
     .catch((error) => logger.error('initial monitor failed', { error }));

@@ -38,7 +38,7 @@ const setup = async (t) => {
 test('the user list counts archived posts and liked entries for every channel', async (t) => {
   const users = await setup(t);
 
-  const list = await users.list();
+  const { users: list } = await users.list({ page: 1, limit: 24, offset: 0 });
 
   assert.deepEqual(list.map((user) => [user.id, user.is_monitored, user.posts_count, user.likes_count]), [
     ['@alice', 1, 1, 3],
@@ -50,6 +50,18 @@ test('the user list counts archived posts and liked entries for every channel', 
     reposts: { is_monitored: 0 },
   });
   assert.equal(list[0].last_archived_at, '2026-12-02T00:00:00.000Z');
+});
+
+test('the user list pages channels with a total', async (t) => {
+  const users = await setup(t);
+
+  const first = await users.list({ page: 1, limit: 1, offset: 0 });
+  const second = await users.list({ page: 2, limit: 1, offset: 1 });
+
+  assert.equal(first.total, 2);
+  assert.equal(first.page, 1);
+  assert.deepEqual(first.users.map((user) => user.id), ['@alice']);
+  assert.deepEqual(second.users.map((user) => user.id), ['@bob']);
 });
 
 test('a user detail is 404 for an unknown channel', async (t) => {

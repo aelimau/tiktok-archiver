@@ -2,22 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createProfileArchiveDirectory, createVideoArchiveBase } from './archive-naming.js';
 
-test('video archive names include creator, upload date, and post ID', () => {
+test('video archive names are creator_postId', () => {
   assert.equal(
-    createVideoArchiveBase({
-      creator: '@alice',
-      uploadDate: '2026-06-18',
-      postId: '7512345678901234567'
-    }),
-    'alice2026-06-187512345678901234567'
+    createVideoArchiveBase({ creator: '@alice', postId: '7512345678901234567' }),
+    'alice_7512345678901234567'
   );
 });
 
-test('video archive names reject missing or malformed identity fields', () => {
-  assert.throws(
-    () => createVideoArchiveBase({ creator: '@alice', uploadDate: '20260618', postId: '123' }),
-    /YYYY-MM-DD upload date/
-  );
+test('video archive names reject missing or invalid creator and post ID', () => {
+  assert.throws(() => createVideoArchiveBase({ creator: '', postId: '123' }), /creator and post ID/);
+  assert.throws(() => createVideoArchiveBase({ creator: '@alice', postId: '' }), /creator and post ID/);
+  assert.throws(() => createVideoArchiveBase({ creator: '@alice', postId: '!!!' }), /creator and post ID/);
 });
 
 test('profile directories omit the handle marker and stay inside downloads', () => {

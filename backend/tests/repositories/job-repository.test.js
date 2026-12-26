@@ -269,6 +269,23 @@ describe('job-repository', () => {
     assert.ok(result.active.length + result.history.length >= 3);
   });
 
+  it('listJobs returns offset pages with totals matching the full ordering', async () => {
+    for (const name of ['page-a', 'page-b']) {
+      const url = 'https://tiktok.com/@user/video/' + name;
+      await enqueueJob(dbRun, dbGet, url, 'post');
+      const row = await dbGet('SELECT id FROM download_jobs WHERE url = ?', [url]);
+      await updateJobStatus(dbRun, row.id, 100, 'completed');
+    }
+    const everything = await listJobs(dbAll, { limit: 100 });
+    assert.ok(everything.historyTotal >= 2);
+    const firstPage = await listJobs(dbAll, { limit: 1, historyOffset: 0, activeOffset: 0 });
+    const secondPage = await listJobs(dbAll, { limit: 1, historyOffset: 1, activeOffset: 0 });
+    assert.equal(firstPage.history.length, 1);
+    assert.equal(firstPage.history[0].id, everything.history[0].id);
+    assert.equal(secondPage.history[0].id, everything.history[1].id);
+    assert.equal(firstPage.historyTotal, everything.historyTotal);
+    assert.equal(firstPage.activeTotal, everything.activeTotal);
+  });
   it('deleteJob removes job and logs', async () => {
     // Create a temporary job, complete it, then delete
     await enqueueJob(

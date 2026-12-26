@@ -6,8 +6,11 @@ import { policyForSourceProvider, resolveDownloadPolicy } from './download-polic
 import { resolveIdentity } from './identity.js';
 import { logger } from './logger.js';
 import { settingsKindFor } from './media-kind.js';
+import { probePrivate as defaultProbePrivate } from './providers/shared.js';
 
 const CANCELLED_MESSAGE = 'Cancelled by user';
+const RESCUE_PROVIDER_ID = 'ytdlp';
+const RESCUE_LABEL = 'Post is private. Retrying with yt-dlp (cookies)...';
 
 const unsupportedError = (message) => new Error(`Unsupported URL: ${message}`);
 
@@ -38,6 +41,19 @@ const createStagingDir = (stagingRoot, postId) => {
 };
 
 /**
+ * Private-video rescue. With fallback off, a failed external video attempt gets
+ * one retry on yt-dlp, but only when an anonymous yt-dlp probe reports the post
+ * as private. Returns the yt-dlp provider to queue, or null.
+ */
+const findRescueProvider = async ({ url, kind, settings, provider, chain, candidates, probePrivate }) => {
+  if (settings.fallback || kind !== 'video') return null;
+  if (provider.id === RESCUE_PROVIDER_ID) return null;
+  const ytdlp = candidates.find((candidate) => candidate.id === RESCUE_PROVIDER_ID);
+  if (!ytdlp || chain.includes(ytdlp)) return null;
+  return (await probePrivate(url)) ? ytdlp : null;
+};
+
+/**
  * Acquisition: turns one media URL into an archived post.
  *
  * Order: duplicate check, kind detection, the provider or policy for that kind, the
@@ -49,8 +65,14 @@ const createStagingDir = (stagingRoot, postId) => {
  * @param {ReturnType<import('./providers/index.js').createProviderRegistry>} deps.registry
  * @param {{findByUrl: Function, findById: Function, save: Function}} deps.catalog
  * @param {string} deps.downloadsDir
+ * @param {(url: string) => Promise<boolean>} [deps.probePrivate] - true when yt-dlp reports the post as private
  */
-export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
+export const createAcquisition = ({
+  registry,
+  catalog,
+  downloadsDir,
+  probePrivate = defaultProbePrivate,
+}) => {
   const stagingRoot = path.join(downloadsDir, '.staging');
   const commit = createCommitStep({ catalog, downloadsDir });
 
@@ -92,11 +114,16 @@ export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
       .filter((provider) => provider.supports(url, kind));
     const chain = buildFallbackChain(settings, candidates);
 
+    const queue = [...chain];
     const attempts = [];
-    for (const [index, provider] of chain.entries()) {
-      const label = chain.length > 1
-        ? `Trying ${provider.label} (${index + 1}/${chain.length})...`
-        : `Downloading with ${provider.label}...`;
+    let rescueProvider = null;
+    for (let index = 0; index < queue.length; index += 1) {
+      const provider = queue[index];
+      const label = provider === rescueProvider
+        ? RESCUE_LABEL
+        : chain.length > 1
+          ? `Trying ${provider.label} (${index + 1}/${chain.length})...`
+          : `Downloading with ${provider.label}...`;
       onProgress(index === 0 ? 5 : 15, label);
 
       const stagingDir = createStagingDir(stagingRoot, identity.postId);
@@ -120,6 +147,25 @@ export const createAcquisition = ({ registry, catalog, downloadsDir }) => {
         attempts.push({ provider: provider.id, error });
         logger.warn('download provider failed', { url, provider: provider.id, error });
         if (await options.isCancelled?.()) throw new Error(CANCELLED_MESSAGE);
+        if (!rescueProvider) {
+          rescueProvider = await findRescueProvider({
+            url,
+            kind,
+            settings,
+            provider,
+            chain,
+            candidates,
+            probePrivate,
+          });
+          if (rescueProvider) {
+            queue.push(rescueProvider);
+            logger.info('private rescue queued', {
+              url,
+              provider: provider.id,
+              rescue_provider: rescueProvider.id,
+            });
+          }
+        }
       } finally {
         fs.rmSync(stagingDir, { recursive: true, force: true });
       }

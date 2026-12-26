@@ -42,6 +42,11 @@ kind follow in registry order. With fallback off, the chain is the preferred
 Provider alone. The first successful attempt is committed, and any failure is
 listed in the job's error.
 
+One exception applies with fallback off. When a video attempt fails on a
+Provider other than `ytdlp`, and an anonymous yt-dlp probe reports the post as
+private, the chain gets one more attempt on `ytdlp` with cookies. This is the
+private-video rescue. Public failures and photo posts never get it.
+
 ## Download Policy
 
 The per-kind choice of preferred Provider and fallback setting, for example

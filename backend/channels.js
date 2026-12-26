@@ -10,20 +10,21 @@ import {
   getChannelSource,
   setChannelSourceProvider,
   upsertChannel,
-  updateLastChecked,
   updateChannelUrl,
   getMonitoredSourceUrls,
   getMonitoredChannelSources,
   listChannels as repoListChannels,
+  countChannels,
   listChannelSources,
   listChannelSourceCounts,
   upsertChannelSource,
   setChannelSourcesMonitored,
-  updateChannelSourceLastChecked,
   refreshChannelMonitored,
 } from './repositories/channel-repository.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+// How often the monitor looks for due sources.
+const TICK_MS = 10 * 60 * 1000;
 const SOURCE_NAMES = ['profile', 'likes', 'reposts'];
 
 // URL path suffix of each non-profile source.
@@ -56,6 +57,7 @@ export const createMonitoredProfiles = ({
   let lastRunAt = null;
   let nextRunAt = null;
   let timer = null;
+  const tickMs = Math.min(intervalMs, TICK_MS);
 
   const ensureFile = () => {
     const dir = path.dirname(channelsFile);
@@ -139,11 +141,12 @@ export const createMonitoredProfiles = ({
     fs.renameSync(temporaryFile, channelsFile);
   };
 
-  const listChannels = async () => {
-    const [channels, sources, counts] = await Promise.all([
-      repoListChannels(all),
-      listChannelSources(all),
-      listChannelSourceCounts(all),
+  // Attaches each channel's profile sources and archived counts. channelIds scopes the
+  // lookups to one page of channels; null reads every source.
+  const withSources = async (channels, channelIds) => {
+    const [sources, counts] = await Promise.all([
+      listChannelSources(all, channelIds),
+      listChannelSourceCounts(all, channelIds),
     ]);
     return channels.map((channel) => {
       const baseUrl = baseProfileUrl(channel.url);
@@ -167,6 +170,17 @@ export const createMonitoredProfiles = ({
         }),
       };
     });
+  };
+
+  const listChannels = async () => withSources(await repoListChannels(all), null);
+
+  // One page of channels (monitored only when asked), with the total for the pager.
+  const listChannelPage = async ({ monitored, limit, offset }) => {
+    const [rows, total] = await Promise.all([
+      repoListChannels(all, { monitoredOnly: monitored, limit, offset }),
+      countChannels(get, { monitoredOnly: monitored }),
+    ]);
+    return { channels: await withSources(rows, rows.map((row) => row.id)), total };
   };
 
   /**
@@ -263,32 +277,38 @@ export const createMonitoredProfiles = ({
     await syncToFile();
   };
 
+  // Queues a scan for each monitored source that is due: never checked, or its last
+  // finished check is older than intervalMs. Runs at startup and on every tick, so a
+  // restart does not rescan sources that were checked recently.
   const runMonitor = async () => {
     if (!queue) throw new Error('Monitored profiles require a queue');
     lastRunAt = new Date().toISOString();
-    nextRunAt = new Date(Date.now() + intervalMs).toISOString();
+    nextRunAt = new Date(Date.now() + tickMs).toISOString();
     logger.info('monitor scan started');
     await syncFromFile();
     const monitored = await getMonitoredChannelSources(all);
+    const now = Date.now();
+    let queuedCount = 0;
     for (const row of monitored) {
+      const due = !row.last_checked_at || now - Date.parse(row.last_checked_at) >= intervalMs;
+      if (!due) continue;
+      queuedCount += 1;
       await queue.enqueue(row.url, 'channel', {
         source: row.source,
         channelId: row.channel_id,
       });
-      await updateChannelSourceLastChecked(run, row.channel_id, row.source);
-      await updateLastChecked(run, row.channel_id);
     }
-    logger.info('monitor scan finished', { source_count: monitored.length });
+    logger.info('monitor scan finished', { source_count: queuedCount });
   };
 
   const startMonitor = () => {
     if (timer) return;
-    nextRunAt = new Date(Date.now() + intervalMs).toISOString();
+    nextRunAt = new Date(Date.now() + tickMs).toISOString();
     timer = setInterval(() => {
       runMonitor().catch((error) =>
         logger.error('scheduled monitor failed', { error }),
       );
-    }, intervalMs);
+    }, tickMs);
     timer.unref?.();
   };
 
@@ -310,6 +330,7 @@ export const createMonitoredProfiles = ({
     syncFromFile,
     syncToFile,
     listChannels,
+    listChannelPage,
     monitorProfile,
     startSource,
     setSourceProvider,

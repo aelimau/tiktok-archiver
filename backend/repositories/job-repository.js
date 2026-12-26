@@ -237,13 +237,31 @@ export const updateJob = (dbRun, id, fields) => {
 };
 
 /**
- * List active and history jobs with optional filtering.
+ * Count rows matching a FROM/WHERE fragment.
+ * @param {Function} dbAll
+ * @param {string} fromWhere
+ * @param {Array} params
+ * @returns {Promise<number>}
+ */
+const countJobs = (dbAll, fromWhere, params) =>
+  dbAll(`SELECT COUNT(*) AS total ${fromWhere}`, params).then(
+    (rows) => rows[0]?.total || 0,
+  );
+
+/**
+ * List one page each of active and history jobs with optional filtering.
+ * `query.activeOffset` / `query.historyOffset` and `query.limit` page the results;
+ * totals are returned so the UI can render page controls.
  * @param {Function} dbAll
  * @param {Object} [query={}]
- * @returns {Promise<{active: Array, history: Array, summary: Object}>}
+ * @returns {Promise<{active: Array, activeTotal: number, history: Array, historyTotal: number}>}
  */
-export const listJobs = (dbAll, query = {}) => {
-  const historyWhere = [];
+export const listJobs = async (dbAll, query = {}) => {
+  const limit = query.limit || 25;
+  const activeOffset = query.activeOffset || 0;
+  const historyOffset = query.historyOffset || 0;
+
+  const historyWhere = ["status IN ('completed', 'failed', 'cancelled')"];
   const historyParams = [];
   const activeWhere = ["status IN ('pending', 'downloading')"];
   const activeParams = [];
@@ -263,9 +281,8 @@ export const listJobs = (dbAll, query = {}) => {
     activeParams.push(query.type);
   }
 
-  const historySuffix = historyWhere.length
-    ? `WHERE ${historyWhere.join(' AND ')}`
-    : '';
+  const activeFrom = `FROM download_jobs WHERE ${activeWhere.join(' AND ')}`;
+  const historyFrom = `FROM download_jobs WHERE ${historyWhere.join(' AND ')}`;
 
   const activeFields = [
     'id',
@@ -286,26 +303,24 @@ export const listJobs = (dbAll, query = {}) => {
 
   const historyFields = activeFields;
 
-  const activePromise = dbAll(
-    `SELECT ${activeFields} FROM download_jobs
-     WHERE ${activeWhere.join(' AND ')}
-     ORDER BY CASE status WHEN 'downloading' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id ASC`,
-    activeParams,
-  );
+  const [active, activeTotal, history, historyTotal] = await Promise.all([
+    dbAll(
+      `SELECT ${activeFields} ${activeFrom}
+       ORDER BY CASE status WHEN 'downloading' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id ASC
+       LIMIT ? OFFSET ?`,
+      [...activeParams, limit, activeOffset],
+    ),
+    countJobs(dbAll, activeFrom, activeParams),
+    dbAll(
+      `SELECT ${historyFields} ${historyFrom}
+       ORDER BY completed_at DESC, id DESC
+       LIMIT ? OFFSET ?`,
+      [...historyParams, limit, historyOffset],
+    ),
+    countJobs(dbAll, historyFrom, historyParams),
+  ]);
 
-  const historyPromise = dbAll(
-    `SELECT ${historyFields} FROM download_jobs ${historySuffix}
-     ${historySuffix ? 'AND' : 'WHERE'} status IN ('completed', 'failed', 'cancelled')
-     ORDER BY completed_at DESC, id DESC LIMIT 100`,
-    historyParams,
-  );
-
-  return Promise.all([activePromise, historyPromise]).then(
-    ([active, history]) => ({
-      active,
-      history,
-    }),
-  );
+  return { active, activeTotal, history, historyTotal };
 };
 
 /**
@@ -382,9 +397,11 @@ export const cancelJob = async (dbGet, dbRun, id) => {
 
 /**
  * Retry a failed/cancelled job, optionally with a different provider policy.
+ * A chosen policy replaces the job's monitored source provider, because acquisition
+ * uses the source provider over the stored policy when both are set.
  * @param {Function} dbRun
  * @param {number} id
- * @param {string|null} [downloadPolicy] - serialized policy; null keeps the current one
+ * @param {string|null} [downloadPolicy] - serialized policy; null keeps the current policy and provider
  * @returns {Promise<void>}
  */
 export const retryJob = (dbRun, id, downloadPolicy = null) =>
@@ -392,9 +409,10 @@ export const retryJob = (dbRun, id, downloadPolicy = null) =>
     `UPDATE download_jobs
      SET status = 'pending', progress = 0, error_message = NULL, completed_at = NULL,
          next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
-         download_policy = COALESCE(?, download_policy)
+         download_policy = COALESCE(?, download_policy),
+         provider = CASE WHEN ? IS NULL THEN provider ELSE NULL END
      WHERE id = ?`,
-    [downloadPolicy, id],
+    [downloadPolicy, downloadPolicy, id],
   );
 
 /**

@@ -35,7 +35,8 @@ test('monitored profiles reconcile file state and schedule scans through one int
     "SELECT * FROM channels WHERE id = '@alice'",
   );
   assert.equal(alice.is_monitored, 1);
-  assert.ok(alice.last_checked_at);
+  // Queuing a scan does not mark the profile as checked; only a finished scan does.
+  assert.equal(alice.last_checked_at, null);
   assert.deepEqual(queued, [
     { url: 'https://www.tiktok.com/@alice', type: 'channel' },
   ]);

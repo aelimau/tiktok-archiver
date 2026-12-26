@@ -119,11 +119,44 @@ test('parsePostsQuery rejects out-of-bounds pagination and unsupported filters',
 });
 
 test('parseQueueQuery accepts supported status and type filters', () => {
-  assert.deepEqual(parseQueueQuery({}), { status: '', type: '' });
+  assert.deepEqual(parseQueueQuery({}), {
+    status: '',
+    type: '',
+    limit: 25,
+    activeOffset: 0,
+    historyOffset: 0,
+  });
   assert.deepEqual(parseQueueQuery({ status: 'failed', type: 'post' }), {
     status: 'failed',
-    type: 'post'
+    type: 'post',
+    limit: 25,
+    activeOffset: 0,
+    historyOffset: 0,
   });
+});
+
+test('parseQueueQuery computes page offsets for active and history lists', () => {
+  assert.deepEqual(parseQueueQuery({ active_page: '3', history_page: '2', limit: '10' }), {
+    status: '',
+    type: '',
+    limit: 10,
+    activeOffset: 20,
+    historyOffset: 10,
+  });
+});
+
+test('parseQueueQuery rejects invalid paging parameters', () => {
+  for (const query of [
+    { active_page: '0' },
+    { history_page: 'abc' },
+    { limit: '0' },
+    { limit: '101' },
+  ]) {
+    assert.throws(
+      () => parseQueueQuery(query),
+      (error) => error instanceof ApiError && error.status === 400 && error.code === 'INVALID_QUERY'
+    );
+  }
   assert.throws(
     () => parseQueueQuery({ type: 'gallery-dl' }),
     (error) => error instanceof ApiError && error.status === 400 && error.code === 'INVALID_QUERY'

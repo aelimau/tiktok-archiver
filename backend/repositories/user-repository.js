@@ -15,12 +15,21 @@ const USER_SELECT = `
 `;
 
 /**
- * Every channel, monitored or not, for the Users list.
+ * One page of channels, monitored or not, for the Users list.
  * @param {Function} dbAll
+ * @param {{limit: number, offset: number}} page
  * @returns {Promise<Array>}
  */
-export const listUserRows = (dbAll) =>
-  dbAll(`${USER_SELECT} ORDER BY c.is_monitored DESC, c.id ASC`);
+export const listUserRows = (dbAll, { limit, offset }) =>
+  dbAll(`${USER_SELECT} ORDER BY c.is_monitored DESC, c.id ASC LIMIT ? OFFSET ?`, [limit, offset]);
+
+/**
+ * Total channels for the Users list pager.
+ * @param {Function} dbGet
+ * @returns {Promise<number>}
+ */
+export const countUserRows = (dbGet) =>
+  dbGet('SELECT COUNT(*) AS total FROM channels', []).then((row) => row?.total || 0);
 
 /**
  * @param {Function} dbGet

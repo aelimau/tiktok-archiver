@@ -9,7 +9,12 @@ import { settingsKindFor } from './media-kind.js';
 import { ApiError } from './validation.js';
 import { DEFAULT_SOURCE_PROVIDER } from './download-policy.js';
 import { profileSourceFromUrl, requireTikTokUsername, resolveIdentity } from './identity.js';
-import { getChannelSource, linkPostSource } from './repositories/channel-repository.js';
+import {
+  getChannelSource,
+  linkPostSource,
+  updateChannelSourceLastChecked,
+  updateLastChecked,
+} from './repositories/channel-repository.js';
 import {
   upsertLikedEntries,
 } from './repositories/liked-entry-repository.js';
@@ -97,7 +102,10 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     const listed = await jobs.listJobs(all, filters);
     return {
       active: listed.active.map(withKind),
+      activeTotal: listed.activeTotal,
       history: listed.history.map(withKind),
+      historyTotal: listed.historyTotal,
+      limit: filters.limit,
       state: state(),
       summary: await summary(),
     };
@@ -198,9 +206,22 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     await upsertLikedEntries(run, owner, liked, seenAt);
   };
 
-  const processChannel = async (job) => {
-    const source = job.source || profileSourceFromUrl(job.url);
-    const owner = job.channel_id || requireTikTokUsername(job.url);
+  // The profile source a channel job scans, and the profile that owns it.
+  const scanTarget = (job) => ({
+    source: job.source || profileSourceFromUrl(job.url),
+    owner: job.channel_id || requireTikTokUsername(job.url),
+  });
+
+  // A scan counts as checked when its attempt finishes, not when it is queued, so a
+  // restart mid-scan leaves the source due.
+  const recordScanChecked = async (job) => {
+    const { source, owner } = scanTarget(job);
+    await updateChannelSourceLastChecked(run, owner, source);
+    await updateLastChecked(run, owner);
+  };
+
+  const scanChannel = async (job) => {
+    const { source, owner } = scanTarget(job);
     await jobs.updateJobStatus(
       run,
       job.id,
@@ -244,7 +265,10 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     }
 
     const latest = await jobs.getJobById(get, job.id);
-    if (latest?.status === 'cancelled') return;
+    if (latest?.status === 'cancelled') {
+      await recordScanChecked(job);
+      return;
+    }
     await jobs.updateJobStatus(
       run,
       job.id,
@@ -252,6 +276,20 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       'completed',
       `Scan complete. Found ${entries.length} total posts. Added ${newPostsCount} new posts.`,
     );
+    await recordScanChecked(job);
+  };
+
+  // A failed attempt also counts as checked, so a broken source is not re-queued on every
+  // tick. The queue's own retry for retryable errors still runs.
+  const processChannel = async (job) => {
+    try {
+      await scanChannel(job);
+    } catch (error) {
+      await recordScanChecked(job).catch((recordError) =>
+        logger.warn('could not record scan check', { job_id: job.id, error: recordError }),
+      );
+      throw error;
+    }
   };
 
   const processMedia = async (job) => {

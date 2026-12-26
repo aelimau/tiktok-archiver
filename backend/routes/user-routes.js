@@ -10,7 +10,8 @@ export const createUserRoutes = (router, users) => {
   router.get(
     '/',
     asyncRoute(async (req, res) => {
-      res.json(await users.list());
+      const page = parsePageQuery(req.query);
+      res.json(await users.list(page));
     }),
   );
 

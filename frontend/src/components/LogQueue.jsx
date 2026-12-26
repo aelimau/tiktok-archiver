@@ -6,6 +6,7 @@ import Alert from "./ui/Alert";
 import EmptyState from "./ui/EmptyState";
 import Icon from "./ui/Icon";
 import ProviderPicker from "./ProviderPicker";
+import Pager from "./ui/Pager";
 import { usePolling } from "../utils/usePolling";
 import { requestJson } from "../utils/api";
 import { formatDateTime, formatDurationBetween } from "../utils/format";
@@ -14,6 +15,7 @@ import { DEFAULT_DOWNLOAD_POLICY } from "../utils/downloadPolicy";
 import { useProviderOptions } from "../utils/providers";
 
 const terminalStatuses = ["failed", "completed", "cancelled"];
+const QUEUE_PAGE_SIZE = 25;
 
 const durationLabel = (job) => {
   const start = job.started_at || job.created_at;
@@ -114,10 +116,15 @@ function JobRow({ job, selected, onSelect, onAction, providers }) {
   );
 }
 
+
 export default function LogQueue({ onQueueChanged, status }) {
   const [confirmation, setConfirmation] = useState(null);
   const [activeJobs, setActiveJobs] = useState([]);
   const [historyJobs, setHistoryJobs] = useState([]);
+  const [activePage, setActivePage] = useState(1);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [activeTotal, setActiveTotal] = useState(0);
+  const [historyTotal, setHistoryTotal] = useState(0);
   const [state, setState] = useState({ isPaused: false });
   const [selectedJob, setSelectedJob] = useState(null);
   const [jobLogs, setJobLogs] = useState("");
@@ -132,21 +139,45 @@ export default function LogQueue({ onQueueChanged, status }) {
 
   const fetchQueue = useCallback(async (signal) => {
     try {
-      const params = new URLSearchParams({ status: statusFilter, type: typeFilter });
+      const params = new URLSearchParams({
+        status: statusFilter,
+        type: typeFilter,
+        limit: String(QUEUE_PAGE_SIZE),
+        active_page: String(activePage),
+        history_page: String(historyPage),
+      });
       const data = await requestJson(`/api/queue?${params}`, { signal }, "Failed to load queue");
       if (signal?.aborted) return;
+      const nextActiveTotal = data.activeTotal || 0;
+      const nextHistoryTotal = data.historyTotal || 0;
+      // Jobs finishing or being cleared can shrink a list under the current page; step back to the last page.
+      const lastActivePage = Math.max(1, Math.ceil(nextActiveTotal / QUEUE_PAGE_SIZE));
+      const lastHistoryPage = Math.max(1, Math.ceil(nextHistoryTotal / QUEUE_PAGE_SIZE));
+      if (activePage > lastActivePage) {
+        setActivePage(lastActivePage);
+        return;
+      }
+      if (historyPage > lastHistoryPage) {
+        setHistoryPage(lastHistoryPage);
+        return;
+      }
       setActiveJobs(data.active || []);
+      setActiveTotal(nextActiveTotal);
       setHistoryJobs(data.history || []);
+      setHistoryTotal(nextHistoryTotal);
       setState(data.state || {});
       setSummary(data.summary || { counts: {} });
       setQueueError("");
-      setSelectedJob((selected) => selected
-        ? [...(data.active || []), ...(data.history || [])].find((job) => job.id === selected.id) || null
-        : null);
+      setSelectedJob((selected) => {
+        if (!selected) return null;
+        const fresh = [...(data.active || []), ...(data.history || [])].find((job) => job.id === selected.id);
+        // A job can move off this page as others finish; keep the open console. runAction clears it on delete.
+        return fresh || selected;
+      });
     } catch (error) {
       if (!signal?.aborted) setQueueError(error.message);
     }
-  }, [statusFilter, typeFilter]);
+  }, [statusFilter, typeFilter, activePage, historyPage]);
 
   const selectedId = selectedJob?.id;
   const fetchLogs = useCallback(async (signal) => {
@@ -185,7 +216,19 @@ export default function LogQueue({ onQueueChanged, status }) {
     runAction(path, method, body).catch((err) => setActionError(err.message));
   };
 
-  usePolling(fetchQueue, activeJobs.length > 0 ? 3000 : 10000);
+  // Filter changes go back to the first page of both lists.
+  const changeStatusFilter = (value) => {
+    setStatusFilter(value);
+    setActivePage(1);
+    setHistoryPage(1);
+  };
+  const changeTypeFilter = (value) => {
+    setTypeFilter(value);
+    setActivePage(1);
+    setHistoryPage(1);
+  };
+
+  usePolling(fetchQueue, activeTotal > 0 ? 3000 : 10000);
   usePolling(fetchLogs, selectedJob?.status === "downloading" || selectedJob?.status === "pending" ? 3000 : null, Boolean(selectedId));
 
   useEffect(() => { setJobLogs(""); }, [selectedId]);
@@ -204,7 +247,7 @@ export default function LogQueue({ onQueueChanged, status }) {
 
   const jobs = [...activeJobs, ...historyJobs];
   const counts = { ...countByStatus(jobs), ...(summary.counts || {}) };
-  const activeCount = activeJobs.length;
+  const activeCount = activeTotal;
 
   return (
     <div className="queue-console">
@@ -235,14 +278,14 @@ export default function LogQueue({ onQueueChanged, status }) {
 
       <div className="queue-toolbar">
         <div className="segmented-control">
-          <button type="button" className={!statusFilter ? "active" : ""} onClick={() => setStatusFilter("")}>History</button>
+          <button type="button" className={!statusFilter ? "active" : ""} onClick={() => changeStatusFilter("")}>History</button>
           {terminalStatuses.map((item) => (
-            <button key={item} type="button" className={statusFilter === item ? "active" : ""} onClick={() => setStatusFilter(item)}>
+            <button key={item} type="button" className={statusFilter === item ? "active" : ""} onClick={() => changeStatusFilter(item)}>
               {item[0].toUpperCase() + item.slice(1)}
             </button>
           ))}
         </div>
-        <select className="select-input" aria-label="Activity type" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+        <select className="select-input" aria-label="Activity type" value={typeFilter} onChange={(event) => changeTypeFilter(event.target.value)}>
           <option value="">All types</option>
           <option value="channel">Channels</option>
           <option value="post">Downloads</option>
@@ -276,12 +319,13 @@ export default function LogQueue({ onQueueChanged, status }) {
                 />
               ))}
             </div>
+            <Pager label="Now" page={activePage} pageSize={QUEUE_PAGE_SIZE} total={activeTotal} onPage={setActivePage} />
           </section>
 
           <section className="queue-section">
             <div className="queue-section-header">
               <h2>Recent</h2>
-              <span>{historyJobs.length} shown</span>
+              <span>{historyTotal} total</span>
             </div>
             <div className="queue-list">
               {historyJobs.length === 0 ? (
@@ -297,6 +341,7 @@ export default function LogQueue({ onQueueChanged, status }) {
                 />
               ))}
             </div>
+            <Pager label="Recent" page={historyPage} pageSize={QUEUE_PAGE_SIZE} total={historyTotal} onPage={setHistoryPage} />
           </section>
         </div>
 

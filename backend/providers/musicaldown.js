@@ -4,7 +4,6 @@ import {
   isTikTokUrl,
   requireTikTokUsername,
   resolveIdentity,
-  uploadDateFromMetadata,
 } from '../identity.js';
 import { fetchOptionalMetadata } from './shared.js';
 
@@ -14,7 +13,6 @@ const acquire = async ({ url, kind, stagingDir, onProgress, onProcess }) => {
   const channelId = identity.channelId || requireTikTokUsername(url, metadata);
   const outputBase = createVideoArchiveBase({
     creator: channelId,
-    uploadDate: uploadDateFromMetadata(metadata),
     postId: identity.postId,
   });
 
