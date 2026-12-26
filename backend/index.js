@@ -50,7 +50,10 @@ app.use(requestLogger);
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
 
-app.use('/media', express.static(DOWNLOADS_DIR));
+// TikTok handles may start with "." (e.g. @.tootired_4u), which yields dot-prefixed
+// archive filenames. express.static defaults to dotfiles: "deny", so those requests
+// fall through to the SPA and return HTML instead of the media bytes.
+app.use('/media', express.static(DOWNLOADS_DIR, { dotfiles: 'allow' }));
 
 const acquisition = createAcquisition({
   registry: defaultProviders,

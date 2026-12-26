@@ -1,0 +1,138 @@
+# TikTok Archiver — backlog
+
+Items are grouped by area. **Verified** notes come from the current codebase (`backend/`, `frontend/`, `docs/`).
+
+---
+
+## Acquisition & download providers
+
+### Bugs / gaps
+
+- [ ] **Private photo posts: route to gallery-dl after musicaldown fails**  
+  **Verified:** `musicaldown` cannot extract private/removed posts (no download links; see `debug/private_fallback_test/`). Photo policy defaults to `gallery-dl` with fallback, but a **named** monitored provider (`policyForSourceProvider` in `backend/download-policy.js`) sets `fallback: false` for kinds that provider serves—so `musicaldown` alone never reaches `gallery-dl`.  
+  Slideshows hinted from scans use the **photo** column; posts still on `/video/` URLs without a slideshow hint use the **video** column, so failures can chain **musicaldown → ytdlp** (`ytdlp` rejects slideshows in `backend/providers/ytdlp.js`) instead of `gallery-dl`.  
+  **Fix direction:** After musicaldown failure on photo/slideshow (or when metadata says slideshow), try `gallery-dl` with cookies; optionally detect “no links” vs private before touching ytdlp.
+
+- [ ] **Default chain: prefer musicaldown for TikTok video downloads, ytdlp as fallback**  
+  **Verified:** Registry order is `[ytdlp, musicaldown, gallery-dl]` (`backend/providers/index.js`). Defaults prefer **ytdlp** first (`DEFAULT_DOWNLOAD_POLICY`). Profile **listing** already uses yt-dlp only (`backend/downloader.js` `scanProfile`)—that matches “ytdlp as profiler.”  
+  **This item is a product default change**, not new plumbing: e.g. default video provider `musicaldown` with fallback on, or reorder registry for TikTok URLs only.
+
+- [ ] **ytdlp: best quality / HEVC when better than H.264**  
+  **Verified:** Production deliberately forces H.264 (`backend/yt-dlp-options.js`) so `<video>` works in Chromium/Firefox. HEVC in MP4 often **won’t play in-browser** (same concern as TODO “codec” below).  
+  **Reason to keep separate:** Use HEVC only for a “archival / download-only” path, or transcode to H.264 for the catalog; do not replace the browser format string without a playback strategy.
+
+### Provider model & monitoring
+
+- [ ] **Provider capability tags** (videos, images, cookies, TikTok-only, …)  
+  **Verified:** API returns `id`, `label`, `kinds` only (`docs/API.md`). Cookie use is implicit (passed in `shared.js` for ytdlp/gallery-dl, not musicaldown).  
+  **Use:** UI hints on Download + Profiles, and smarter fallback ordering.
+
+- [ ] **Monitored profiles: separate fallback toggle (match Download tab)**  
+  **Verified:** Profiles choose one **source provider** (`auto` | `musicaldown` | `yt-dlp` | `gallery-dl`) per source—no per-kind columns, no fallback checkbox (`ChannelManager.jsx`, `policyForSourceProvider`). `auto` = full default policy with fallback; named providers = single provider per kind with **no** fallback (except photo kind falls back to defaults when provider can’t serve it, e.g. ytdlp for photos → gallery-dl default).
+
+- [ ] **Detect private account / unavailable profile before download retries**  
+  **Verified:** Post-level **private rescue** exists (`acquisition.js` + `probePrivate` in `shared.js`); **account-private** errors are explicitly *not* treated as post-private (`shared.test.js`). Queue error classification mentions account private (`job-repository.js`) but there is no pre-scan gate.  
+  **Benefit:** Skip useless musicaldown attempts; surface a clear “private account” state on Profiles.
+
+---
+
+## Observability & traceability
+
+- [ ] **Log and show which provider actually downloaded each post (and deviations)**  
+  **Verified:** `metadata_json` stores `downloader` (and e.g. `musicaldown_quality`, rescue attempts in job logs/progress text). Commit logs `provider` (`commit-download.js`). **UI does not expose** downloader or fallback chain on Archive viewer or Activity rows—only job console text while running.
+
+- [ ] **Log canonical TikTok URL; open link from archive / user views**  
+  **Verified:** `posts.url` is stored at commit time. **Users → Likes** already has “Open TikTok” (`Users.jsx`). **Archive viewer** shows caption/stats but no TikTok link (`ArchiveViewer.jsx` “File details”). Server-side URL logging is partial (`logger` on commit, not a dedicated audit field).
+
+---
+
+## On-demand download & imports
+
+- [ ] **Bulk URL import: plain `.txt` and TikTok data exports**  
+  **Verified:** Download tab accepts a **single** URL per submit (`DownloaderForm.jsx` → `POST /api/download-url`). No batch enqueue API or file upload.  
+  **Sketch:** Support newline-delimited `.txt`, TikTok export `.txt`/`.json`, possibly the raw export ZIP.  
+  **Fix direction:** Parse → normalize URLs → enqueue `post` jobs (respect per-submit download policy); optional preview/dedupe before queue.
+
+- [ ] **TikTok export: resolve `tiktokv.com` / short links to canonical post URLs**  
+  **Verified:** `identity.js` handles TikTok handles and post IDs; no dedicated resolver for export-specific hosts. Exports often store tracking or short URLs that are not valid download targets as-is.  
+  **Fix direction:** Resolver module + tests with real export snippets; fall back to yt-dlp/unfold only if needed.
+
+- [ ] **[Decision] Audio: dedicated downloads vs strip vs slideshow-only**  
+  **Verified:** `gallery-dl` **filters out** TikTok slideshow MP3s (`gallery-dl.js` `--filter`). Archive still models `audio` type, soundtrack UI in `ArchiveViewer.jsx`, and filters (`ArchiveFilters.jsx`). No first-class “audio-only download” on the Download tab.  
+  **Options:** (A) Allow audio extract/download with layout e.g. `downloads/@user/audio/`; (B) Keep soundtrack only as slideshow sidecar; (C) Remove audio type/UI if unused. Pick before building export import (exports list “favorite sounds” separately).
+
+---
+
+## Archive playback & media quality
+
+- [x] **Some archived videos: no thumbnail and won’t play in browser, file on disk OK**  
+  **Resolved (2026-12-26):** Handles starting with `.` (e.g. `@.tootired_4u`) archive to dot-prefixed filenames; `express.static` default `dotfiles: "deny"` returned SPA HTML for `/media/...` instead of bytes—fixed in `backend/index.js` with `{ dotfiles: 'allow' }`; regression `backend/media-static.test.js`. Plan: `plans/archive-browser-playback-investigation.plan.md` (completed).  
+  **Still possible elsewhere:** HEVC from musicaldown (browser decode), failed ffmpeg thumb, or `file_path` as slideshow directory—see ytdlp/HEVC item above for codec policy.
+
+---
+
+## Profile & user experience
+
+- [ ] **Fetch profile metadata (bio, display name, followers, likes, avatar)**  
+  **Verified:** Users/Profiles use **generated avatar tones** only (`getAvatarTone`, no TikTok avatar URL). No schema fields for follower counts or bio in `schema.js` / channels table.
+
+---
+
+## Dashboard / overlays (UI)
+
+- [ ] **Activity: dashboard overlay overhaul**  
+  **Verified:** Activity embeds `SystemOverview` ops strip (`LogQueue.jsx` + `SystemOverview.jsx` — worker, monitor, tools, storage, uptime). Job list + inline log console below; not a unified “dashboard” layout.  
+  **Sketch:** Complete redesign of this overlay/summary area (scope TBD: metrics, queue health, log tail, shortcuts).
+
+- [ ] **Users: dashboard overlay overhaul**  
+  **Verified:** Users page is profile header + liked-video list (`Users.jsx`); no `SystemOverview`. Per-user stats are minimal (like counts, archive badges).  
+  **Sketch:** Same “dashboard overlay” pattern as Activity — define what metrics/actions belong on Users vs Profiles.
+
+- [ ] **Profiles: dashboard overlay overhaul**  
+  **Verified:** Profiles = monitor form + monitored list + per-source provider selects (`ChannelManager.jsx`). No ops strip.  
+  **Sketch:** Align with Activity/Users overlay concept (monitor health, last scan, failures per source?).
+
+---
+
+## Activity (queue) UI
+
+- [ ] **Rename “Now” → “Queue”, “Recent” → “History”**  
+  **Verified:** Labels in `LogQueue.jsx` (`QUEUE_PAGE_SIZE` 25, full pager—not compact scroll areas).
+
+- [ ] **Compact scroll areas: Queue ~1 row visible, History ~3**  
+  **Verified:** Not implemented; lists use pagers.
+
+- [ ] **Queue / History: “View” opens full-page detail**  
+  **Verified:** Selecting a job shows inline log panel on the same page; no dedicated route.
+
+- [ ] **Alternative: Activity tab = Queue only** (drop Now+Recent split; optional dedicated History tab)  
+  Design option; app tab is already labeled “Activity” (`App.jsx`).
+
+---
+
+## Shell & navigation
+
+- [ ] **Sidebar: collapsible, more compact**  
+  **Verified:** Fixed sidebar with full labels (`shell.css`, `App.jsx`); responsive rules exist but no collapse toggle.
+
+---
+
+## System
+
+- [ ] **System: database logs and downloader logs in the UI**  
+  **Verified:** Backend `logger` writes JSON lines to **stdout only** (`backend/logger.js`). Per-job tool output lives in `download_jobs.log_output` and is exposed via `GET /api/queue/:id/logs` (shown in Activity when a job is selected). No SQLite audit log viewer; no aggregated “server log” API.  
+  **Sketch:** Surface DB change history and/or downloader logs — define source (tail file, ring buffer, or continued job-log focus).
+
+- [ ] **System: color themes (beyond light/dark)**  
+  **Verified:** `ThemeToggle` + `theme.js` support **light**, **dark**, and **system** via `data-theme` and `tokens.css`.  
+  **Sketch:** Additional palettes/accent themes — product design, not wired yet.
+
+---
+
+## Admin & operations
+
+- [ ] **Database admin console** (browse/edit SQLite rows)  
+  **Verified:** No admin UI; catalog accessed only through app APIs and maintenance scripts/tests.
+
+- [ ] **Archive management hub** (monitored profiles, users, videos, bulk actions)  
+  **Verified:** Functionality split across Profiles, Users, Archive, Download, Activity—no unified management surface.
