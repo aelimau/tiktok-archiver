@@ -61,6 +61,10 @@ List posts with pagination, filtering, and sorting.
 
 Get post details with media file listing.
 
+- `post` may include `video_codec`, `audio_codec`, and `browser_playable` (boolean or `null`) for single-file video posts when commit-time ffprobe stored `metadata_json.playback.by_path`.
+- Each `media` item with `kind: "video"` may include the same playback fields when a matching path exists in `playback.by_path`.
+- `browser_playable: false` means the app expects Chromium/Firefox not to decode the file in `<video>`; use download instead. `null` means unknown — the UI may try playback and fall back on error.
+
 ### GET /api/posts/:id/download
 
 Download the primary media file.

@@ -8,6 +8,12 @@ import {
   listFiles,
   mediaKind,
 } from './utils/media-files.js';
+import {
+  attachPlaybackFields,
+  enrichPostWithPrimaryPlayback,
+  parsePostMetadata,
+  playbackForPath,
+} from './playback-metadata.js';
 import { safeResolve, toWebPathRelative } from './utils/path-utils.js';
 import * as posts from './repositories/post-repository.js';
 
@@ -46,6 +52,7 @@ export const createArchiveCatalog = ({ database, downloadsDir }) => {
     const fullPath = safeResolve(downloadsDir, post.file_path);
     if (!fullPath || !fs.existsSync(fullPath)) return [];
     const root = path.resolve(downloadsDir);
+    const metadata = parsePostMetadata(post.metadata_json);
     const files = fs.statSync(fullPath).isDirectory()
       ? listFiles(fullPath)
       : [fullPath];
@@ -58,13 +65,18 @@ export const createArchiveCatalog = ({ database, downloadsDir }) => {
             numeric: true,
           }),
       )
-      .map((file, index) => ({
-        index,
-        name: path.basename(file),
-        path: toWebPathRelative(path.relative(root, file)),
-        kind: mediaKind(file),
-        size: fs.statSync(file).size,
-      }));
+      .map((file, index) => {
+        const webPath = toWebPathRelative(path.relative(root, file));
+        const base = {
+          index,
+          name: path.basename(file),
+          path: webPath,
+          kind: mediaKind(file),
+          size: fs.statSync(file).size,
+        };
+        if (base.kind !== 'video') return base;
+        return attachPlaybackFields(base, playbackForPath(metadata, webPath));
+      });
   };
 
   const search = async (query) => {
@@ -94,9 +106,10 @@ export const createArchiveCatalog = ({ database, downloadsDir }) => {
   const detail = async (id) => {
     const post = await posts.getPostById(get, id);
     if (!post) throw new ApiError(404, 'NOT_FOUND', 'Post not found');
+    const enrichedPost = enrichPostWithPrimaryPlayback(post);
     const media = mediaFiles(post);
     return {
-      post,
+      post: enrichedPost,
       media,
       images: media
         .filter((item) => item.kind === 'image')

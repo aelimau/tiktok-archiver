@@ -2,7 +2,7 @@
 
 Compare what **yt-dlp** can see and download against **musicaldown**’s hd / normal / watermark links for the same TikTok post.
 
-Production yt-dlp uses the browser-safe format string in `backend/yt-dlp-options.js` (H.264 + AAC preference). This harness prints that string, lists every format twice (anonymous vs `data/cookies.txt`), simulates which formats would be chosen, and optionally downloads samples for ffprobe comparison.
+Production yt-dlp uses the archival format string in `backend/yt-dlp-options.js` (`bv*+ba/b` — best quality, including HEVC). The archive viewer shows a thumbnail + download when the browser cannot decode the stored codec (see `metadata_json.playback` from ffprobe at commit). This harness prints that string, simulates legacy H.264 selection for comparison, lists every format twice (anonymous vs `data/cookies.txt`), and optionally downloads samples for ffprobe comparison.
 
 ## Prerequisites
 
@@ -50,4 +50,4 @@ Outputs go under `out/<post_id>/`:
 2. **Production simulation** — This is what the archiver’s yt-dlp provider would merge/remux; compare `tbr` and resolution to musicaldown `hd`.
 3. **ffprobe table** — Compare file size, resolution, `video`/`audio` codecs, and bitrate. Musicaldown `hd` is the usual baseline; `normal` and `watermark` show what you give up or gain.
 
-If production yt-dlp picks a lower resolution than musicaldown hd, the format filter (H.264-only) or missing cookies is often the cause; the unfiltered `bestvideo+bestaudio` simulation in the log shows the ceiling yt-dlp could reach without that filter.
+If archival yt-dlp still picks a lower resolution than musicaldown hd, missing cookies or manifest limits are the usual cause; the legacy H.264 format simulation in the log shows what the old browser-safe filter would have chosen.

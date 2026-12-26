@@ -15,7 +15,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 DEFAULT_OUT = HERE / "out"
 
 # Keep in sync with backend/yt-dlp-options.js
-BROWSER_VIDEO_FORMAT = "/".join(
+ARCHIVAL_VIDEO_FORMAT = "bv*+ba/b"
+
+# Former production browser-safe selector (debug comparisons only)
+LEGACY_BROWSER_VIDEO_FORMAT = "/".join(
     [
         "bestvideo[vcodec^=h264]+bestaudio[acodec^=aac]",
         "best[vcodec^=h264][acodec^=aac]",

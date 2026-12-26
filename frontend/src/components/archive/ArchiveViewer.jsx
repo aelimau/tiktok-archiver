@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDate, formatDateTime } from '../../utils/format';
 import {
   avatarText,
@@ -44,6 +44,25 @@ export default function ArchiveViewer({
   const activeMedia = grouped ? slides[slideIndex] : mediaFiles[0];
   const activeMediaPath = grouped ? activeMedia?.path : activeMedia?.path || post.file_path;
   const activeMediaKind = grouped ? activeMedia?.kind : activeMedia?.kind || post.type;
+  const activeBrowserPlayable = useMemo(() => {
+    if (activeMediaKind !== 'video') return null;
+    if (activeMedia?.browser_playable != null) return activeMedia.browser_playable;
+    if (post.browser_playable != null) return post.browser_playable;
+    return null;
+  }, [activeMedia, activeMediaKind, post.browser_playable]);
+  const activeVideoCodec = activeMedia?.video_codec ?? post.video_codec ?? null;
+  const posterSrc = post.thumbnail_path ? `/media/${post.thumbnail_path}` : null;
+  const [playbackFailed, setPlaybackFailed] = useState(false);
+  useEffect(() => {
+    setPlaybackFailed(false);
+  }, [activeMediaPath]);
+  const showInlineVideo = activeMediaKind === 'video'
+    && Boolean(activeMediaPath)
+    && activeBrowserPlayable !== false
+    && !playbackFailed;
+  const showPlaybackFallback = activeMediaKind === 'video'
+    && Boolean(activeMediaPath)
+    && (activeBrowserPlayable === false || playbackFailed);
   const closeButtonRef = useRef(null);
   const dialogRef = useRef(null);
   const videoRef = useRef(null);
@@ -122,7 +141,7 @@ export default function ArchiveViewer({
         event.preventDefault();
         showNextSlide();
       }
-      if (event.key === ' ' && activeMediaKind === 'video' && !['A', 'BUTTON', 'AUDIO', 'VIDEO'].includes(document.activeElement?.tagName)) {
+      if (event.key === ' ' && showInlineVideo && !['A', 'BUTTON', 'AUDIO', 'VIDEO'].includes(document.activeElement?.tagName)) {
         event.preventDefault();
         const video = videoRef.current;
         if (video) {
@@ -133,7 +152,7 @@ export default function ArchiveViewer({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeMediaKind, canViewerNext, canViewerPrevious, grouped, handleViewerNext, handleViewerPrevious, onClose, showNextSlide, showPreviousSlide, slideCount]);
+  }, [canViewerNext, canViewerPrevious, grouped, handleViewerNext, handleViewerPrevious, onClose, showInlineVideo, showNextSlide, showPreviousSlide, slideCount]);
 
   const handleTouchStart = (event) => {
     if (event.target.closest('button, a, audio, video')) {
@@ -174,7 +193,8 @@ export default function ArchiveViewer({
               <span role="status">{navigating ? 'Loading page…' : positionLabel || `${position} of ${pageSize}`}</span>
               <span className="viewer-shortcuts">
                 {grouped && slideCount > 1 ? '← → slides · ' : positionLabel ? '' : '← → browse · '}
-                space play/pause · esc close
+                {showInlineVideo ? 'space play/pause · ' : ''}
+                esc close
               </span>
             </div>
             <button
@@ -188,7 +208,22 @@ export default function ArchiveViewer({
             <div className="media-modal-viewer">
               {loading ? (
                 <div className="viewer-loading" role="status">Loading media…</div>
-              ) : activeMediaKind === 'video' && activeMediaPath ? (
+              ) : showPlaybackFallback ? (
+                <div className="viewer-playback-fallback" role="status">
+                  {posterSrc ? (
+                    <img src={posterSrc} alt="" className="viewer-playback-fallback-poster" />
+                  ) : (
+                    <div className="viewer-playback-fallback-poster viewer-playback-fallback-poster--empty">
+                      <Icon name="videocam_off" size={48} />
+                    </div>
+                  )}
+                  <p className="viewer-playback-fallback-message">
+                    This video won&apos;t play in this browser
+                    {activeVideoCodec ? ` (${String(activeVideoCodec).toUpperCase()})` : ''}
+                    . Use <strong>Download media</strong> below to open it in a local player.
+                  </p>
+                </div>
+              ) : showInlineVideo ? (
                 <video
                   ref={videoRef}
                   key={activeMediaPath}
@@ -196,8 +231,9 @@ export default function ArchiveViewer({
                   autoPlay
                   playsInline
                   preload="metadata"
-                  poster={post.thumbnail_path ? `/media/${post.thumbnail_path}` : undefined}
+                  poster={posterSrc || undefined}
                   src={`/media/${activeMediaPath}`}
+                  onError={() => setPlaybackFailed(true)}
                 />
               ) : activeMediaKind === 'audio' && activeMediaPath ? (
                 <div className="audio-only-view">

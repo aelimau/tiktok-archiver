@@ -3,8 +3,8 @@ name: todos-and-plans
 description: >-
   Maintains todo/TODO.1 (user sketch) and todo/TODO.2 (verified backlog), and
   writes implementation plans under plans/*.plan.md. Use when the user updates
-  todo/TODO.1, asks to polish or triage todos, empty TODO.1, or wants a plan
-  for a backlog item.
+  todo/TODO.1, asks to polish or triage todos, empty TODO.1, wants a plan
+  for a backlog item, or confirms shipped work (thanks, looks good, mark complete).
 ---
 
 # Todos and plans workflow
@@ -31,7 +31,7 @@ User writes into **TODO.1**. Agent merges into **TODO.2** and **clears TODO.1** 
    - `[?]` items: state options and a recommended default; do not implement.
 4. Reset `todo/TODO.1` to empty checklist lines only (no text after `[ ]`).
 
-Do **not** delete completed work from `plans/` or change plan `status` fields unless implementing that plan.
+Do **not** delete completed work from `plans/`. Do **not** mark a plan or TODO.2 item complete until the work is actually shipped—or the user explicitly confirms it (see below).
 
 ## Process “pick one → plan”
 
@@ -63,9 +63,30 @@ isProject: false
    - **Open questions**
    - **Notes** — links to ADRs, other plans, debug harnesses
 
-4. Set plan `todos` to match **Steps**; mark `completed` only after that work is actually done in code.
+4. Set plan `todos` to match **Steps**; keep frontmatter `status: pending` until closure (below).
 
 Implementation of the plan is a **separate** turn unless the user asks to execute it in the same message.
+
+## When the user confirms work is done
+
+Trigger when the user signals closure for the **current** implementation thread—e.g. thanks, “looks good”, “mark the plan complete”, or equivalent after reviewing shipped changes. Do **not** treat a bare thanks on unrelated topics as closing an open plan.
+
+1. **Plan file** (`plans/<relevant>.plan.md` for the work just finished):
+   - Set every frontmatter `todos[].status` to `completed`.
+   - Add or update a body line after the title: `**Status:** completed (YYYY-MM-DD).` plus a one-sentence outcome (mirror `plans/archive-browser-playback-investigation.plan.md`).
+   - Do not edit unrelated plans.
+
+2. **TODO.2**:
+   - Find the backlog item this plan addressed; change `[ ]` → `[x]`.
+   - Add or extend **Resolved (date):** with file pointers and link to the plan filename when helpful.
+   - If the item was already `[x]`, skip duplicate resolution notes unless correcting accuracy.
+
+3. **Suggest the next todo** (in the same reply, after bookkeeping):
+   - Read open items in `todo/TODO.2`, especially the **same section** as the work just shipped (e.g. Observability after a viewer/metadata change).
+   - Pick **one** unchecked item that fits the conversation’s context and momentum—not the entire backlog.
+   - Tell the user **which item** (bold title) and **why** in 2–4 sentences: same surfaces/files, natural dependency, or completes a thread you touched. Do **not** start implementation or write a new plan unless they ask.
+
+If the user only wanted metadata updates (mark complete) with no steering, still do steps 1–2; step 3 is optional when they clearly want to move on.
 
 ## Research standards
 
@@ -78,3 +99,5 @@ Implementation of the plan is a **separate** turn unless the user asks to execut
 - “Process TODO.1” / “polish todos” / “empty out 1”
 - “Plan the private photo gallery-dl fix”
 - “Add this to TODO.2 and write a plan for …”
+- “Thanks, that’s great” / “mark the plan completed” (after an implementation thread)
+- “Which todo should we do next?” (after closure—use the same “suggest next todo” rules)

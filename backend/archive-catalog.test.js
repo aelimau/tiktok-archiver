@@ -38,6 +38,21 @@ test('archive catalog keeps row and media-file behavior behind one interface', a
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ['2', '@alice', 'video', 'Clip', '', 'https://example.com/2', '2026-01-02', '@alice/video.mp4', '', new Date().toISOString(), '{}'],
   );
+  const playbackMetadata = JSON.stringify({
+    playback: {
+      by_path: {
+        '@alice/video.mp4': {
+          video_codec: 'hevc',
+          audio_codec: 'aac',
+          browser_playable: false,
+        },
+      },
+    },
+  });
+  await database.run(
+    `UPDATE posts SET metadata_json = ? WHERE id = '2'`,
+    [playbackMetadata],
+  );
   const catalog = createArchiveCatalog({ database, downloadsDir });
 
   const filters = {
@@ -56,6 +71,10 @@ test('archive catalog keeps row and media-file behavior behind one interface', a
 
   const detail = await catalog.detail('1');
   assert.equal(detail.media[0].path, '@alice/post.jpg');
+  const videoDetail = await catalog.detail('2');
+  assert.equal(videoDetail.media[0].video_codec, 'hevc');
+  assert.equal(videoDetail.media[0].browser_playable, false);
+  assert.equal(videoDetail.post.browser_playable, false);
   const download = await catalog.resolveDownload('1');
   assert.equal(download.name, 'post.jpg');
   assert.deepEqual((await catalog.orphans()).map((item) => item.path), [

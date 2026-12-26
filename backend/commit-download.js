@@ -3,6 +3,7 @@ import path from 'path';
 import { createArchiveDirectory, createProfileArchiveDirectory } from './archive-naming.js';
 import { getHostname, requireTikTokUsername, resolveIdentity, uploadDateFromMetadata } from './identity.js';
 import { logger } from './logger.js';
+import { buildPlaybackMetadata } from './playback-metadata.js';
 import { createVideoThumbnail } from './thumbnails.js';
 import {
   inferTypeFromFiles,
@@ -151,6 +152,16 @@ export const createCommitStep = ({ catalog, downloadsDir }) =>
 
       const filePath = primaryVideo || (files.length === 1 ? files[0] : targetDir);
       const title = metadata.title || `${getHostname(url)} media`;
+      const mediaFilePaths = files.map((file) => toWebPath(downloadsDir, file));
+      let playback;
+      try {
+        playback = await buildPlaybackMetadata(videos, downloadsDir, toWebPath);
+      } catch (error) {
+        logger.warn('playback metadata probe failed during download', {
+          post_id: postId,
+          error,
+        });
+      }
       const postData = buildPostData({
         id: postId,
         channelId,
@@ -164,7 +175,8 @@ export const createCommitStep = ({ catalog, downloadsDir }) =>
         metadata: {
           ...metadata,
           downloader: metadata.downloader || providerId,
-          media_files: files.map((file) => toWebPath(downloadsDir, file)),
+          media_files: mediaFilePaths,
+          ...(playback ? { playback } : {}),
         },
       });
 

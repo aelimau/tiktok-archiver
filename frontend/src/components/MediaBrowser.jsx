@@ -119,12 +119,16 @@ export default function MediaBrowser({ onNavigateToDownload, channelId = '', sou
     setActivePost(post);
     setMediaFiles([]);
     setSlideIndex(0);
-    setMediaLoading(isGroupedMedia(post.type));
-    if (!isGroupedMedia(post.type)) return;
+    const needsMediaDetail = isGroupedMedia(post.type) || post.type === 'video';
+    setMediaLoading(needsMediaDetail);
+    if (!needsMediaDetail) return;
     try {
       const data = await requestJson(`/api/posts/${post.id}`, { signal: controller.signal }, 'Failed to load media files');
       if (requestId !== openRequestId.current) return;
       setMediaFiles(data.media || []);
+      if (data.post) {
+        setActivePost((current) => (current?.id === data.post.id ? { ...current, ...data.post } : current));
+      }
     } catch (requestError) {
       if (requestId !== openRequestId.current) return;
       setError(requestError.message);

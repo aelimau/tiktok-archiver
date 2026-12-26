@@ -17,9 +17,8 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
   **Verified:** Registry order is `[ytdlp, musicaldown, gallery-dl]` (`backend/providers/index.js`). Defaults prefer **ytdlp** first (`DEFAULT_DOWNLOAD_POLICY`). Profile **listing** already uses yt-dlp only (`backend/downloader.js` `scanProfile`)—that matches “ytdlp as profiler.”  
   **This item is a product default change**, not new plumbing: e.g. default video provider `musicaldown` with fallback on, or reorder registry for TikTok URLs only.
 
-- [ ] **ytdlp: best quality / HEVC when better than H.264**  
-  **Verified:** Production deliberately forces H.264 (`backend/yt-dlp-options.js`) so `<video>` works in Chromium/Firefox. HEVC in MP4 often **won’t play in-browser** (same concern as TODO “codec” below).  
-  **Reason to keep separate:** Use HEVC only for a “archival / download-only” path, or transcode to H.264 for the catalog; do not replace the browser format string without a playback strategy.
+- [x] **ytdlp: best quality / HEVC when better than H.264**  
+  **Resolved (2026-12-26):** yt-dlp uses `bv*+ba/b` (`backend/yt-dlp-options.js` `ARCHIVAL_VIDEO_FORMAT`). Commit runs ffprobe and stores `metadata_json.playback.by_path`; `GET /api/posts/:id` exposes `browser_playable` / `video_codec`; `ArchiveViewer` shows poster + download when not browser-playable (runtime `onError` fallback when unknown). Plan: archival yt-dlp quality (implemented).
 
 ### Provider model & monitoring
 
@@ -67,7 +66,7 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 
 - [x] **Some archived videos: no thumbnail and won’t play in browser, file on disk OK**  
   **Resolved (2026-12-26):** Handles starting with `.` (e.g. `@.tootired_4u`) archive to dot-prefixed filenames; `express.static` default `dotfiles: "deny"` returned SPA HTML for `/media/...` instead of bytes—fixed in `backend/index.js` with `{ dotfiles: 'allow' }`; regression `backend/media-static.test.js`. Plan: `plans/archive-browser-playback-investigation.plan.md` (completed).  
-  **Still possible elsewhere:** HEVC from musicaldown (browser decode), failed ffmpeg thumb, or `file_path` as slideshow directory—see ytdlp/HEVC item above for codec policy.
+  **Still possible elsewhere:** failed ffmpeg thumb or `file_path` as slideshow directory. HEVC from any provider uses viewer poster fallback when `browser_playable` is false.
 
 ---
 

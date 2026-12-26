@@ -3,7 +3,7 @@
 
 Workflow (matches debug/video_quality_debug/README.md):
   1. List all yt-dlp formats anonymously and with cookies (when available).
-  2. Show what the production browser-safe format string would pick.
+  2. Show what the production archival format string would pick (and legacy H.264 for comparison).
   3. Optionally download musicaldown hd/normal/watermark + yt-dlp production outputs.
   4. Compare files with ffprobe (size, resolution, codecs, bitrate).
 
@@ -25,7 +25,8 @@ import sys
 import time
 
 from _lib import (
-    BROWSER_VIDEO_FORMAT,
+    ARCHIVAL_VIDEO_FORMAT,
+    LEGACY_BROWSER_VIDEO_FORMAT,
     DEFAULT_OUT,
     describe_ytdlp_selection,
     ensure_utf8_stdout,
@@ -60,8 +61,8 @@ def run_formats(url: str, out_dir: pathlib.Path, cookies_modes: list[tuple[str, 
         )
 
         try:
-            selected = ytdlp_simulate_format(url, BROWSER_VIDEO_FORMAT, cookies)
-            describe_ytdlp_selection(selected, f"production format, {label}")
+            selected = ytdlp_simulate_format(url, ARCHIVAL_VIDEO_FORMAT, cookies)
+            describe_ytdlp_selection(selected, f"production archival format, {label}")
             (out_dir / f"ytdlp_selected_production_{label}.json").write_text(
                 json.dumps(selected, indent=2),
                 encoding="utf-8",
@@ -70,10 +71,10 @@ def run_formats(url: str, out_dir: pathlib.Path, cookies_modes: list[tuple[str, 
             print(f"\n--- production format simulation failed ({label}): {error} ---")
 
         try:
-            best = ytdlp_simulate_format(url, "bv*+ba/b", cookies)
-            describe_ytdlp_selection(best, f"unfiltered bestvideo+bestaudio, {label}")
+            legacy = ytdlp_simulate_format(url, LEGACY_BROWSER_VIDEO_FORMAT, cookies)
+            describe_ytdlp_selection(legacy, f"legacy browser H.264 format, {label}")
         except RuntimeError as error:
-            print(f"\n--- bestvideo+bestaudio simulation failed ({label}): {error} ---")
+            print(f"\n--- legacy browser format simulation failed ({label}): {error} ---")
 
 
 def download_ytdlp_production(url: str, dest: pathlib.Path, cookies: pathlib.Path | None) -> None:
@@ -83,7 +84,7 @@ def download_ytdlp_production(url: str, dest: pathlib.Path, cookies: pathlib.Pat
         args += ["--cookies", str(cookies)]
     args += [
         "--format",
-        BROWSER_VIDEO_FORMAT,
+        ARCHIVAL_VIDEO_FORMAT,
         "--merge-output-format",
         "mp4",
         "--remux-video",
@@ -210,7 +211,7 @@ def main() -> int:
         print(f"\n{'=' * 72}")
         print(f"URL [{index}/{len(urls)}]: {url}")
         print(f"out: {out_dir}")
-        print(f"production yt-dlp -f: {BROWSER_VIDEO_FORMAT}")
+        print(f"production yt-dlp -f: {ARCHIVAL_VIDEO_FORMAT}")
         print(f"cookies file: {cookie_file or 'none'}")
 
         run_formats(url, out_dir, cookie_modes)

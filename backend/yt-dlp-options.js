@@ -1,15 +1,10 @@
-// Prefer codecs supported by all major browsers. An MP4 container can still
-// contain HEVC/H.265, which Chromium and Firefox commonly cannot decode.
-export const BROWSER_VIDEO_FORMAT = [
-  'bestvideo[vcodec^=h264]+bestaudio[acodec^=aac]',
-  'best[vcodec^=h264][acodec^=aac]',
-  'bestvideo[vcodec^=h264]+bestaudio',
-  'best[vcodec^=h264]',
-].join('/');
+// Archival quality: best video+audio TikTok exposes (often HEVC). Browser playback
+// is handled separately via ffprobe metadata and the archive viewer fallback UI.
+export const ARCHIVAL_VIDEO_FORMAT = 'bv*+ba/b';
 
-export const buildBrowserVideoArgs = (outTemplate) => [
+export const buildArchivalVideoArgs = (outTemplate) => [
   '--format',
-  BROWSER_VIDEO_FORMAT,
+  ARCHIVAL_VIDEO_FORMAT,
   '--merge-output-format',
   'mp4',
   '--remux-video',
