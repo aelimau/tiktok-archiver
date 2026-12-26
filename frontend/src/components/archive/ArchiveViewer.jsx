@@ -7,6 +7,8 @@ import {
   isGroupedMedia,
   partitionGroupedMedia,
   profileArchiveHref,
+  externalPostLinkLabel,
+  readableUrl,
 } from '../../utils/media';
 import Icon from '../ui/Icon';
 
@@ -51,6 +53,25 @@ export default function ArchiveViewer({
     return null;
   }, [activeMedia, activeMediaKind, post.browser_playable]);
   const activeVideoCodec = activeMedia?.video_codec ?? post.video_codec ?? null;
+  const activeAudioCodec = activeMedia?.audio_codec ?? post.audio_codec ?? null;
+  const sourceUrl = post.url?.trim() || '';
+  const sourceLinkLabel = sourceUrl ? externalPostLinkLabel(sourceUrl) : '';
+  const downloadSummary = useMemo(() => {
+    const label = post.download_provider_label || post.download_provider;
+    if (!label) return null;
+    let main = `Downloaded with ${label}`;
+    if (post.musicaldown_quality) main += ` (${post.musicaldown_quality})`;
+    return main;
+  }, [post.download_provider, post.download_provider_label, post.musicaldown_quality]);
+  const downloadAfterFailed = useMemo(() => {
+    const failed = post.download_failed_attempts;
+    if (!failed?.length) return null;
+    const labels = failed
+      .map((attempt) => attempt.provider_label || attempt.provider)
+      .filter(Boolean)
+      .join(', ');
+    return labels ? `After ${labels} failed` : null;
+  }, [post.download_failed_attempts]);
   const posterSrc = post.thumbnail_path ? `/media/${post.thumbnail_path}` : null;
   const [playbackFailed, setPlaybackFailed] = useState(false);
   useEffect(() => {
@@ -318,10 +339,78 @@ export default function ArchiveViewer({
                 <div className="stat-row"><span className="stat-label">Upload Date</span><span className="stat-value">{formatDate(post.upload_date, 'Unknown')}</span></div>
                 <div className="stat-row"><span className="stat-label">Archived At</span><span className="stat-value">{formatDateTime(post.downloaded_at, 'Unknown')}</span></div>
                 <div className="stat-row"><span className="stat-label">File Name</span><span className="stat-value file-path-text" title={post.file_path}>{post.file_path?.split('/').pop() || 'Unknown'}</span></div>
+                {sourceUrl ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Source URL</span>
+                    <a
+                      className="stat-value stat-external-link"
+                      href={sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={sourceUrl}
+                    >
+                      {readableUrl(sourceUrl)}
+                    </a>
+                  </div>
+                ) : null}
+                {downloadSummary ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Download</span>
+                    <span className="stat-value">{downloadSummary}</span>
+                  </div>
+                ) : null}
+                {downloadAfterFailed ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Fallback</span>
+                    <span className="stat-value">{downloadAfterFailed}</span>
+                  </div>
+                ) : null}
+                {post.download_private_rescue ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Private rescue</span>
+                    <span className="stat-value">yt-dlp (cookies)</span>
+                  </div>
+                ) : null}
+                {activeVideoCodec ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Video codec</span>
+                    <span className="stat-value">{activeVideoCodec}</span>
+                  </div>
+                ) : null}
+                {activeAudioCodec ? (
+                  <div className="stat-row">
+                    <span className="stat-label">Audio codec</span>
+                    <span className="stat-value">{activeAudioCodec}</span>
+                  </div>
+                ) : null}
+                {post.download_failed_attempts?.length > 0 ? (
+                  <details className="failed-attempt-details">
+                    <summary>Earlier provider errors</summary>
+                    <ul className="failed-attempt-list">
+                      {post.download_failed_attempts.map((attempt) => (
+                        <li key={`${attempt.provider}-${attempt.error?.slice(0, 24)}`}>
+                          <strong>{attempt.provider_label || attempt.provider}</strong>
+                          {attempt.error ? `: ${attempt.error}` : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
               </details>
             </div>
             <div className="info-pane-footer">
               {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
+              {sourceUrl ? (
+                <a
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-outlined download-action-btn viewer-source-link"
+                >
+                  {sourceLinkLabel}
+                  <Icon name="open_in_new" size={18} />
+                </a>
+              ) : null}
               {!grouped ? (
                 <a href={`/api/posts/${post.id}/download`} className="btn btn-filled download-action-btn" download>Download media</a>
               ) : activeMedia ? (

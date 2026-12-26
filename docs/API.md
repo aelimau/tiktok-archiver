@@ -43,7 +43,7 @@ Get one user. Responds 404 for an unknown channel.
 Page through the user's saved likes list, newest post ID first.
 
 - Query params: `page` (default 1), `limit` (default 24, max 100)
-- Each entry has `post_id`, `url`, `author_channel_id`, `media_kind`, `is_stale` (always `false`; entries are never flagged or removed), `archived`, and `post` (`id`, `type`, `title`, `thumbnail_path`, `has_file`) when archived.
+- Each entry has `post_id`, `url` (from the likes scan), `author_channel_id`, `media_kind`, `is_stale` (always `false`; entries are never flagged or removed), `archived`, and `post` (`id`, `type`, `title`, `url`, `thumbnail_path`, `has_file`) when archived — prefer `post.url` for “open source” links when present (canonical commit URL).
 
 ### DELETE /api/channels/:id
 
@@ -62,6 +62,8 @@ List posts with pagination, filtering, and sorting.
 Get post details with media file listing.
 
 - `post` may include `video_codec`, `audio_codec`, and `browser_playable` (boolean or `null`) for single-file video posts when commit-time ffprobe stored `metadata_json.playback.by_path`.
+- `post` may include download provenance when `metadata_json.acquisition` is set (or legacy `downloader` only for older rows): `download_provider` (registry id), `download_provider_label`, `download_failed_attempts` (`{ provider, provider_label, error }[]`), `musicaldown_quality`, `download_private_rescue`, and `download_policy` (`{ kind, provider, fallback }`).
+- `post.url` is the canonical source page URL stored at commit time (TikTok post/profile link or original download URL for other sources). Use it for “open in browser” links in the UI.
 - Each `media` item with `kind: "video"` may include the same playback fields when a matching path exists in `playback.by_path`.
 - `browser_playable: false` means the app expects Chromium/Firefox not to decode the file in `<video>`; use download instead. `null` means unknown — the UI may try playback and fall back on error.
 
@@ -81,7 +83,7 @@ List active and historical jobs, one page of each.
 
 - Query params: `status`, `type` (`channel` or `post`), `active_page` and `history_page` (default 1), `limit` (default 25, max 100)
 - Responds with `active` and `history` (only the requested page of each), plus `activeTotal` and `historyTotal` for the pagers.
-- Each item includes `kind` (`video` or `photo`), the policy column its URL routes to.
+- Each item includes `kind` (`video` or `photo`), the policy column its URL routes to, and `status_message` when set (e.g. completed post jobs: `Completed via …` with the winning download provider).
 
 ### GET /api/queue/:id/logs
 

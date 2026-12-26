@@ -114,7 +114,8 @@ export const createQueueSchema = async (database) => {
       source TEXT,
       media_kind TEXT,
       download_policy TEXT,
-      provider TEXT
+      provider TEXT,
+      status_message TEXT
     )
   `);
   await database.run(`

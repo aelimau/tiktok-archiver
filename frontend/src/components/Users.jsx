@@ -7,7 +7,13 @@ import Pager from "./ui/Pager";
 import Icon from "./ui/Icon";
 import { requestJson } from "../utils/api";
 import { formatDateTime } from "../utils/format";
-import { displaySource, fallbackThumb, getAvatarTone, isGroupedMedia } from "../utils/media";
+import {
+  displaySource,
+  externalPostLinkLabel,
+  fallbackThumb,
+  getAvatarTone,
+  isGroupedMedia,
+} from "../utils/media";
 
 const USER_TABS = [
   { value: "profile", label: "Profile posts" },
@@ -173,6 +179,7 @@ function UserLikes({ userId }) {
         <ul className="profile-list" aria-label="Liked videos">
           {likes.entries.map((entry) => {
             const post = entry.post;
+            const openUrl = post?.url || entry.url;
             const downloadable = post && post.has_file && !isGroupedMedia(post.type);
             return (
               <li key={entry.post_id} className="profile-item">
@@ -199,9 +206,9 @@ function UserLikes({ userId }) {
                   <span className="muted-cell">Last seen {formatDateTime(entry.last_seen_at, "unknown")}</span>
                 </div>
                 <div className="row-actions">
-                  {entry.url ? (
-                    <a className="btn btn-outlined" href={entry.url} target="_blank" rel="noopener noreferrer">
-                      Open TikTok
+                  {openUrl ? (
+                    <a className="btn btn-outlined" href={openUrl} target="_blank" rel="noopener noreferrer">
+                      {externalPostLinkLabel(openUrl)}
                     </a>
                   ) : null}
                   {downloadable ? (

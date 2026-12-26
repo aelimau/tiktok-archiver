@@ -162,6 +162,7 @@ export const initDb = async () => {
   await addColumnIfMissing('download_jobs', 'download_policy', 'TEXT');
   // Download provider of the monitored source that queued the post (see channel_sources).
   await addColumnIfMissing('download_jobs', 'provider', 'TEXT');
+  await addColumnIfMissing('download_jobs', 'status_message', 'TEXT');
   // Legacy per-profile provider policy. Read once by the source-provider backfill.
   await addColumnIfMissing('channels', 'download_policy', 'TEXT');
   await migrateGalleryDlJobs(dbRun);

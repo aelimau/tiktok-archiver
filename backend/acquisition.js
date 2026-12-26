@@ -141,6 +141,12 @@ export const createAcquisition = ({
           kind,
           acquired,
           providerId: provider.id,
+          acquisitionContext: {
+            failedAttempts: attempts,
+            privateRescue: provider === rescueProvider,
+            policyKind: kind,
+            policySettings: settings,
+          },
           onProgress,
         });
       } catch (error) {

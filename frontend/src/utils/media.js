@@ -38,6 +38,17 @@ export const getAvatarTone = (username) => {
   return Math.abs(hash) % 6;
 };
 
+export const isTikTokUrl = (value) => {
+  try {
+    return /(^|\.)tiktok\.com$/i.test(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+};
+
+export const externalPostLinkLabel = (value) =>
+  (value && isTikTokUrl(value) ? 'Open TikTok' : 'Open source');
+
 export const readableUrl = (value) => {
   try {
     const url = new URL(value);
@@ -47,6 +58,10 @@ export const readableUrl = (value) => {
       const handle = parts.find((part) => part.startsWith('@'));
       const videoIndex = parts.indexOf('video');
       if (handle && videoIndex >= 0 && parts[videoIndex + 1]) return `${handle} / ${parts[videoIndex + 1]}`;
+      const photoIndex = parts.indexOf('photo');
+      if (handle && photoIndex >= 0 && parts[photoIndex + 1]) {
+        return `${handle} / photo ${parts[photoIndex + 1]}`;
+      }
       if (handle) return handle;
     }
     return `${host}${url.pathname === '/' ? '' : url.pathname}`.replace(/\/$/, '');

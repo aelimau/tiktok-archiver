@@ -18,6 +18,10 @@ import {
   setThemePreference,
   subscribeSystemTheme,
 } from "./theme";
+import {
+  getInitialSidebarCollapsed,
+  setSidebarCollapsed,
+} from "./sidebarNav";
 
 const tabs = [
   { id: "browser", label: "Archive", shortLabel: "Archive", icon: "grid_view", description: "Browse, filter, and open saved media." },
@@ -54,6 +58,15 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [updateReady, setUpdateReady] = useState(false);
   const [themePreference, setThemePreferenceState] = useState(() => getStoredThemePreference());
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState(() => getInitialSidebarCollapsed());
+
+  const toggleSidebar = () => {
+    setSidebarCollapsedState((value) => {
+      const next = !value;
+      setSidebarCollapsed(next);
+      return next;
+    });
+  };
 
   const updateLocation = (hash) => {
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
@@ -176,7 +189,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       <a
         className="skip-link"
         href="#main-content"
@@ -189,7 +202,7 @@ export default function App() {
       </a>
       <aside className="sidebar">
         <Brand />
-        <nav className="primary-nav" aria-label="Primary navigation">
+        <nav id="primary-navigation" className="primary-nav" aria-label="Primary navigation">
           {tabs.map((tab) => (
             <a
               key={tab.id}
@@ -200,11 +213,22 @@ export default function App() {
               title={tab.label}
             >
               <Icon name={tab.icon} filled={activeTab === tab.id} />
-              <span>{tab.label}</span>
+              <span className="nav-item-label">{tab.label}</span>
               {tab.id === "queue" && activeTasks > 0 ? <span className="nav-count">{activeTasks}</span> : null}
             </a>
           ))}
         </nav>
+        <button
+          type="button"
+          className="sidebar-toggle"
+          onClick={toggleSidebar}
+          aria-expanded={!sidebarCollapsed}
+          aria-controls="primary-navigation"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          <Icon name={sidebarCollapsed ? "chevron_right" : "chevron_left"} />
+          <span className="nav-item-label">{sidebarCollapsed ? "Expand" : "Collapse"}</span>
+        </button>
         <div className="sidebar-footer">
           {installPrompt && !isInstalled ? (
             <button type="button" className="install-card" onClick={installApp}>

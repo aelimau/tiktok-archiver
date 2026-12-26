@@ -207,6 +207,34 @@ test('every failed attempt is listed and each staging directory is removed', asy
   assert.equal(fs.existsSync(path.join(downloadsDir, 'alice')), false);
 });
 
+test('commit receives acquisition metadata when an earlier provider fails', async (t) => {
+  const calls = [];
+  const catalog = createCatalog();
+  const { acquisition } = setup(t, [
+    fakeProvider({
+      id: 'ytdlp',
+      kinds: ['video'],
+      acquire: fails(calls, 'ytdlp', 'first provider failed'),
+    }),
+    fakeProvider({
+      id: 'gallery-dl',
+      acquire: succeeds(calls, 'gallery-dl', 'win.jpg'),
+    }),
+  ], { catalog });
+
+  await acquisition.downloadPost('https://example.com/media/9', () => {}, {
+    policy: { video: { provider: 'ytdlp', fallback: true } },
+  });
+
+  assert.deepEqual(calls, ['ytdlp', 'gallery-dl']);
+  const savedMeta = JSON.parse(catalog.saved[0].post.metadata_json);
+  assert.equal(savedMeta.acquisition.provider, 'gallery-dl');
+  assert.equal(savedMeta.acquisition.failed_attempts.length, 1);
+  assert.equal(savedMeta.acquisition.failed_attempts[0].provider, 'ytdlp');
+  assert.match(savedMeta.acquisition.failed_attempts[0].error, /first provider failed/);
+  assert.equal(savedMeta.acquisition.policy.fallback, true);
+});
+
 test('the first successful attempt is committed and later providers never run', async (t) => {
   const calls = [];
   const catalog = createCatalog();

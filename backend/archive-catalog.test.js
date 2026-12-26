@@ -75,6 +75,21 @@ test('archive catalog keeps row and media-file behavior behind one interface', a
   assert.equal(videoDetail.media[0].video_codec, 'hevc');
   assert.equal(videoDetail.media[0].browser_playable, false);
   assert.equal(videoDetail.post.browser_playable, false);
+
+  const acquisitionMetadata = JSON.stringify({
+    acquisition: {
+      provider: 'musicaldown',
+      failed_attempts: [{ provider: 'ytdlp', error: 'extract failed' }],
+      musicaldown_quality: 'hd',
+    },
+    downloader: 'musicaldown',
+  });
+  await database.run(`UPDATE posts SET metadata_json = ? WHERE id = '1'`, [acquisitionMetadata]);
+  const provenanceDetail = await catalog.detail('1');
+  assert.equal(provenanceDetail.post.download_provider, 'musicaldown');
+  assert.equal(provenanceDetail.post.download_provider_label, 'musicaldown');
+  assert.equal(provenanceDetail.post.musicaldown_quality, 'hd');
+  assert.equal(provenanceDetail.post.download_failed_attempts.length, 1);
   const download = await catalog.resolveDownload('1');
   assert.equal(download.name, 'post.jpg');
   assert.deepEqual((await catalog.orphans()).map((item) => item.path), [

@@ -92,6 +92,9 @@ function JobRow({ job, selected, onSelect, onAction, providers }) {
           <span className="progress-bar-fill" style={{ width: `${progress}%` }} />
         </span>
         {job.next_attempt_at ? <span className="retry-note">Retry {formatDateTime(job.next_attempt_at)}</span> : null}
+        {job.status === "completed" && job.type === "post" && job.status_message ? (
+          <span className="job-completion-note">{job.status_message}</span>
+        ) : null}
       </button>
       <div className="job-actions">
         {canCancel ? (

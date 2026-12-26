@@ -37,11 +37,11 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 
 ## Observability & traceability
 
-- [ ] **Log and show which provider actually downloaded each post (and deviations)**  
-  **Verified:** `metadata_json` stores `downloader` (and e.g. `musicaldown_quality`, rescue attempts in job logs/progress text). Commit logs `provider` (`commit-download.js`). **UI does not expose** downloader or fallback chain on Archive viewer or Activity rows—only job console text while running.
+- [x] **Log and show which provider actually downloaded each post (and deviations)**  
+  **Verified:** `metadata_json.acquisition` on commit (`download-provenance.js`, `commit-download.js`); enriched on `GET /api/posts/:id`; Archive **File details** and Activity `status_message` on completed post jobs.
 
-- [ ] **Log canonical TikTok URL; open link from archive / user views**  
-  **Verified:** `posts.url` is stored at commit time. **Users → Likes** already has “Open TikTok” (`Users.jsx`). **Archive viewer** shows caption/stats but no TikTok link (`ArchiveViewer.jsx` “File details”). Server-side URL logging is partial (`logger` on commit, not a dedicated audit field).
+- [x] **Log canonical TikTok URL; open link from archive / user views**  
+  **Verified:** `posts.url` at commit; Archive **File details** + footer link (`ArchiveViewer.jsx`); Likes prefers archived `post.url` over scan-time `entry.url` (`users.js`, `Users.jsx`). Dedicated server audit log still out of scope.
 
 ---
 
@@ -111,8 +111,9 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 
 ## Shell & navigation
 
-- [ ] **Sidebar: collapsible, more compact**  
-  **Verified:** Fixed sidebar with full labels (`shell.css`, `App.jsx`); responsive rules exist but no collapse toggle.
+- [x] **Sidebar: collapsible, more compact**  
+  **Resolved (2026-12-26):** Collapse/expand control on the sidebar (tablet/desktop); collapsed mode uses the icon rail (`--nav-rail`), expanded uses the full drawer (`--nav-drawer`); choice persisted in `localStorage`.  
+  **Verified:** `sidebar-collapsed` on `.app-shell` (`App.jsx`); toggle + `nav-item-label` markup; styles in `shell.css`; `getInitialSidebarCollapsed` / `setSidebarCollapsed` in `sidebarNav.js` (defaults to rail when viewport ≤1023px and no saved preference). Mobile bottom nav unchanged.
 
 ---
 

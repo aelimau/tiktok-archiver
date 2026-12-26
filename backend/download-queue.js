@@ -6,6 +6,7 @@ import {
 } from './download-policy.js';
 import { logger } from './logger.js';
 import { settingsKindFor } from './media-kind.js';
+import { formatJobCompletionStatus } from './download-provenance.js';
 import { ApiError } from './validation.js';
 import { DEFAULT_SOURCE_PROVIDER } from './download-policy.js';
 import { profileSourceFromUrl, requireTikTokUsername, resolveIdentity } from './identity.js';
@@ -323,7 +324,14 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     }
     const latest = await jobs.getJobById(get, job.id);
     if (latest?.status !== 'cancelled') {
-      await jobs.updateJobStatus(run, job.id, 100, 'completed');
+      const completionNote = formatJobCompletionStatus(post);
+      await jobs.updateJobStatus(
+        run,
+        job.id,
+        100,
+        'completed',
+        completionNote || '',
+      );
     }
   };
   const processJob = async (job) => {

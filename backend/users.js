@@ -32,6 +32,7 @@ const toLikeEntry = (row) => ({
         id: row.archived_id,
         type: row.archived_type,
         title: row.archived_title || null,
+        url: row.archived_url || null,
         thumbnail_path: row.archived_thumbnail_path || null,
         has_file: Boolean(row.archived_file_path),
       }

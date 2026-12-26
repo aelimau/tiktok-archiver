@@ -3,6 +3,7 @@ import path from 'path';
 import { createArchiveDirectory, createProfileArchiveDirectory } from './archive-naming.js';
 import { getHostname, requireTikTokUsername, resolveIdentity, uploadDateFromMetadata } from './identity.js';
 import { logger } from './logger.js';
+import { buildAcquisitionRecord } from './download-provenance.js';
 import { buildPlaybackMetadata } from './playback-metadata.js';
 import { createVideoThumbnail } from './thumbnails.js';
 import {
@@ -99,7 +100,14 @@ const moveIntoArchive = (files, targetDir) => {
  * @param {{catalog: {findById: Function, save: Function}, downloadsDir: string}} deps
  */
 export const createCommitStep = ({ catalog, downloadsDir }) =>
-  async ({ url, kind, acquired, providerId, onProgress = () => {} }) => {
+  async ({
+    url,
+    kind,
+    acquired,
+    providerId,
+    acquisitionContext = null,
+    onProgress = () => {},
+  }) => {
     const metadata = acquired.metadata || {};
     const identity = resolveIdentity(url, metadata);
     const channelId = identity.channelId || requireTikTokUsername(url, metadata);
@@ -177,6 +185,18 @@ export const createCommitStep = ({ catalog, downloadsDir }) =>
           downloader: metadata.downloader || providerId,
           media_files: mediaFilePaths,
           ...(playback ? { playback } : {}),
+          ...(acquisitionContext
+            ? {
+                acquisition: buildAcquisitionRecord({
+                  providerId,
+                  failedAttempts: acquisitionContext.failedAttempts,
+                  privateRescue: acquisitionContext.privateRescue,
+                  policyKind: acquisitionContext.policyKind,
+                  policySettings: acquisitionContext.policySettings,
+                  metadata,
+                }),
+              }
+            : {}),
         },
       });
 

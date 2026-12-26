@@ -8,6 +8,7 @@ import {
   listFiles,
   mediaKind,
 } from './utils/media-files.js';
+import { enrichPostWithProvenance } from './download-provenance.js';
 import {
   attachPlaybackFields,
   enrichPostWithPrimaryPlayback,
@@ -106,7 +107,9 @@ export const createArchiveCatalog = ({ database, downloadsDir }) => {
   const detail = async (id) => {
     const post = await posts.getPostById(get, id);
     if (!post) throw new ApiError(404, 'NOT_FOUND', 'Post not found');
-    const enrichedPost = enrichPostWithPrimaryPlayback(post);
+    const enrichedPost = enrichPostWithProvenance(
+      enrichPostWithPrimaryPlayback(post),
+    );
     const media = mediaFiles(post);
     return {
       post: enrichedPost,

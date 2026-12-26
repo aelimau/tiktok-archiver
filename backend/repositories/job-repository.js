@@ -74,16 +74,24 @@ export const updateJobStatus = async (
   if (status === 'downloading') {
     await dbRun(
       `UPDATE download_jobs
-       SET progress = ?, status = ?, log_output = substr(log_output || ?, -?), started_at = COALESCE(started_at, ?)
+       SET progress = ?, status = ?, log_output = substr(log_output || ?, -?), started_at = COALESCE(started_at, ?), status_message = NULL
        WHERE id = ?`,
       [progress, status, `[${time}] ${statusText}\n`, LOG_CAP, time, jobId],
     );
   } else if (status === 'completed') {
+    const completionLine = statusText || 'Job completed successfully.';
     await dbRun(
       `UPDATE download_jobs
-       SET progress = 100, status = ?, log_output = substr(log_output || ?, -?), completed_at = ?, next_attempt_at = NULL
+       SET progress = 100, status = ?, log_output = substr(log_output || ?, -?), completed_at = ?, next_attempt_at = NULL, status_message = ?
        WHERE id = ?`,
-      [status, `[${time}] Job completed successfully.\n`, LOG_CAP, time, jobId],
+      [
+        status,
+        `[${time}] ${completionLine}\n`,
+        LOG_CAP,
+        time,
+        statusText || null,
+        jobId,
+      ],
     );
   } else if (status === 'failed') {
     await dbRun(
@@ -299,6 +307,7 @@ export const listJobs = async (dbAll, query = {}) => {
     'max_attempts',
     'next_attempt_at',
     'last_error_class',
+    'status_message',
   ].join(', ');
 
   const historyFields = activeFields;

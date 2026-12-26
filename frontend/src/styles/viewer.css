@@ -406,6 +406,24 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
+.stat-external-link {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--md-sys-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.viewer-source-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
 .info-pane-footer {
   padding: var(--space-4);
   border-top: 1px solid var(--md-sys-color-outline-variant);

@@ -59,11 +59,39 @@
   gap: var(--space-1);
 }
 
+.nav-item-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-toggle {
+  display: none;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--shape-full);
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-sys-typescale-label-large);
+  cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+  background: var(--md-sys-state-hover);
+  color: var(--md-sys-color-on-surface);
+}
+
 .nav-item {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 56px;
+  min-height: 52px;
   padding: 0 var(--space-4);
   border-radius: var(--shape-full);
   color: var(--md-sys-color-on-surface-variant);
@@ -235,38 +263,51 @@
   color: color-mix(in srgb, var(--md-sys-color-inverse-on-surface) 80%, transparent);
 }
 
-@media (max-width: 1023px) and (min-width: 600px) {
-  .sidebar {
+@media (min-width: 600px) {
+  .sidebar-toggle {
+    display: flex;
+  }
+}
+
+@media (min-width: 600px) {
+  .app-shell.sidebar-collapsed .sidebar {
     width: var(--nav-rail);
     padding-inline: var(--space-2);
     align-items: center;
   }
 
-  .brand-copy,
-  .nav-item span:not(.icon):not(.nav-count),
-  .install-card span {
+  .app-shell.sidebar-collapsed .brand-copy,
+  .app-shell.sidebar-collapsed .nav-item-label,
+  .app-shell.sidebar-collapsed .install-card span {
     display: none;
   }
 
-  .nav-item {
+  .app-shell.sidebar-collapsed .brand-mark {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .app-shell.sidebar-collapsed .nav-item,
+  .app-shell.sidebar-collapsed .sidebar-toggle {
     justify-content: center;
     width: 56px;
+    min-height: 48px;
     padding: 0;
     position: relative;
   }
 
-  .nav-count {
+  .app-shell.sidebar-collapsed .nav-count {
     position: absolute;
-    top: 6px;
-    right: 4px;
+    top: 4px;
+    right: 2px;
     margin: 0;
   }
 
-  .main-content {
+  .app-shell.sidebar-collapsed .main-content {
     width: calc(100% - var(--nav-rail));
   }
 
-  .install-card {
+  .app-shell.sidebar-collapsed .install-card {
     justify-content: center;
     width: 56px;
     padding: 0;

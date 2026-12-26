@@ -86,7 +86,8 @@ describe('job-repository', () => {
         source TEXT,
         media_kind TEXT,
         provider TEXT,
-        download_policy TEXT
+        download_policy TEXT,
+        status_message TEXT
       )
     `);
     await dbRun(`

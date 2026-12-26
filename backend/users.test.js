@@ -89,6 +89,7 @@ test('the likes page returns every saved entry, stale ones included, joined to a
     id: '200',
     type: 'slideshow',
     title: null,
+    url: 'https://www.tiktok.com/@bob/photo/200',
     thumbnail_path: null,
     has_file: true,
   });

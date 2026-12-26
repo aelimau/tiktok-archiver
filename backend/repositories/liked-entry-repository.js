@@ -49,7 +49,8 @@ export const listLikedEntries = (dbAll, ownerChannelId, { limit, offset }) =>
     `SELECT l.post_id, l.url, l.author_channel_id, l.media_kind, l.is_stale,
             l.first_seen_at, l.last_seen_at,
             p.id AS archived_id, p.type AS archived_type, p.title AS archived_title,
-            p.thumbnail_path AS archived_thumbnail_path, p.file_path AS archived_file_path
+            p.url AS archived_url, p.thumbnail_path AS archived_thumbnail_path,
+            p.file_path AS archived_file_path
      FROM liked_entries l
      LEFT JOIN posts p ON p.id = l.post_id
      WHERE l.owner_channel_id = ?
