@@ -1,0 +1,73 @@
+# TikTok Archiver — done
+
+Shipped items only (`[x]`). Same **##** sections as `TODO.2`. Agent moves items here from `TODO.2` when work is shipped or the user confirms completion.
+
+---
+
+## Acquisition & download providers
+
+- [x] **ytdlp: best quality / HEVC when better than H.264**  
+  **Resolved (2026-12-26):** yt-dlp uses `bv*+ba/b` (`backend/yt-dlp-options.js` `ARCHIVAL_VIDEO_FORMAT`). Commit runs ffprobe and stores `metadata_json.playback.by_path`; `GET /api/posts/:id` exposes `browser_playable` / `video_codec`; `ArchiveViewer` shows poster + download when not browser-playable (runtime `onError` fallback when unknown). Plan: `plans/completed/archival_yt-dlp_quality_f12a4a84.plan.md`.
+
+---
+
+## Observability & traceability
+
+- [x] **Log and show which provider actually downloaded each post (and deviations)**  
+  **Resolved (2026-12-26):** `metadata_json.acquisition` on commit (`download-provenance.js`, `commit-download.js`); enriched on `GET /api/posts/:id`; Archive **File details** and Activity `status_message` on completed post jobs. Plan: `plans/completed/show-download-provider-provenance.plan.md`.
+
+- [x] **Log canonical TikTok URL; open link from archive / user views**  
+  **Resolved (2026-12-26):** `posts.url` at commit; Archive **File details** + footer link (`ArchiveViewer.jsx`); Likes prefers archived `post.url` over scan-time `entry.url` (`users.js`, `Users.jsx`). Dedicated server audit log still out of scope.
+
+---
+
+## On-demand download & imports
+
+_No shipped items in this section yet._
+
+---
+
+## Archive playback & media quality
+
+- [x] **Some archived videos: no thumbnail and won’t play in browser, file on disk OK**  
+  **Resolved (2026-12-26):** Handles starting with `.` (e.g. `@.tootired_4u`) archive to dot-prefixed filenames; `express.static` default `dotfiles: "deny"` returned SPA HTML for `/media/...` instead of bytes—fixed in `backend/index.js` with `{ dotfiles: 'allow' }`; regression `backend/media-static.test.js`. Plan: `plans/completed/archive-browser-playback-investigation.plan.md`.  
+  **Still possible elsewhere:** failed ffmpeg thumb or `file_path` as slideshow directory. HEVC from any provider uses viewer poster fallback when `browser_playable` is false.
+
+---
+
+## Profile & user experience
+
+_No shipped items in this section yet._
+
+---
+
+## Dashboard / overlays (UI)
+
+_No shipped items in this section yet._
+
+---
+
+## Activity (queue) UI
+
+_No shipped items in this section yet._
+
+---
+
+## Shell & navigation
+
+- [x] **Sidebar: collapsible, more compact**  
+  **Resolved (2026-12-26):** Collapse/expand control on the sidebar (tablet/desktop); collapsed mode uses the icon rail (`--nav-rail`), expanded uses the full drawer (`--nav-drawer`); choice persisted in `localStorage`.  
+  **Verified:** `sidebar-collapsed` on `.app-shell` (`App.jsx`); toggle + `nav-item-label` markup; styles in `shell.css`; `getInitialSidebarCollapsed` / `setSidebarCollapsed` in `sidebarNav.js` (defaults to rail when viewport ≤1023px and no saved preference). Mobile bottom nav unchanged.
+
+---
+
+## System
+
+- [x] **Store cookies safely (one-way upload)**  
+  **Resolved (2026-12-26):** `backend/cookies-store.js`; one-way `POST`/`DELETE /api/cookies`; cookie metadata on `GET /api/status`; Access tab paste/drop (`CookieEditor.jsx`); experimental `POST /api/cookies/browser-mode`. Plan: `plans/completed/cookies-one-way-upload.plan.md`.
+
+---
+
+## Admin & operations
+
+_No shipped items in this section yet._

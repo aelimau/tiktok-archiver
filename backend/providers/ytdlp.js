@@ -4,7 +4,7 @@ import { requireTikTokUsername, resolveIdentity } from '../identity.js';
 import { resolveMediaKind } from '../media-kind.js';
 import { buildArchivalVideoArgs } from '../yt-dlp-options.js';
 import { collectMediaFiles, isVideoFile } from '../utils/media-files.js';
-import { cookieArgs, getMetadata, spawnTool } from './shared.js';
+import { getMetadata, spawnTool, ytDlpCookieArgs } from './shared.js';
 
 const acquire = async ({ url, stagingDir, onProgress, onProcess }) => {
   onProgress(5, 'Fetching media metadata with yt-dlp...');
@@ -24,7 +24,7 @@ const acquire = async ({ url, stagingDir, onProgress, onProcess }) => {
   const outTemplate = path.join(stagingDir, `${outputBase}.%(ext)s`);
   await spawnTool({
     command: 'yt-dlp',
-    args: [...buildArchivalVideoArgs(outTemplate), ...cookieArgs(), url],
+    args: [...buildArchivalVideoArgs(outTemplate), ...ytDlpCookieArgs(), url],
     label: 'yt-dlp',
     postId: identity.postId,
     options: { onProcess },

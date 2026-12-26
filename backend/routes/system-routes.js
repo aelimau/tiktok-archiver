@@ -14,8 +14,7 @@ export const createSystemRoutes = (router, deps) => {
     startedAt,
     dataDir,
     downloadsDir,
-    cookiesFile,
-    fs,
+    cookiesStore,
   } = deps;
 
   router.get(
@@ -34,25 +33,41 @@ export const createSystemRoutes = (router, deps) => {
     }),
   );
 
-  router.get('/cookies', (req, res) => {
+  router.post('/cookies', (req, res) => {
     try {
+      if (req.body.cookies === undefined) {
+        throw new ApiError(400, 'INVALID_BODY', 'Cookies content is required');
+      }
+      const result = cookiesStore.saveRaw(req.body.cookies);
       res.json({
-        cookies: fs.existsSync(cookiesFile)
-          ? fs.readFileSync(cookiesFile, 'utf8')
-          : '',
+        message: 'Cookies saved successfully',
+        ...result,
       });
     } catch (error) {
       sendError(res, error);
     }
   });
 
-  router.post('/cookies', (req, res) => {
+  router.delete('/cookies', (req, res) => {
     try {
-      if (req.body.cookies === undefined) {
-        throw new ApiError(400, 'INVALID_BODY', 'Cookies content is required');
+      cookiesStore.clear();
+      res.json({ message: 'Cookies removed' });
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
+  router.post('/cookies/browser-mode', (req, res) => {
+    try {
+      if (req.body.enabled === undefined) {
+        throw new ApiError(400, 'INVALID_BODY', 'enabled is required');
       }
-      fs.writeFileSync(cookiesFile, req.body.cookies, 'utf8');
-      res.json({ message: 'Cookies saved successfully' });
+      const status = cookiesStore.setBrowserMode({
+        enabled: Boolean(req.body.enabled),
+        browser: req.body.browser,
+        profile: req.body.profile,
+      });
+      res.json({ message: 'Browser cookie mode updated', cookies: status });
     } catch (error) {
       sendError(res, error);
     }

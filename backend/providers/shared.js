@@ -1,18 +1,12 @@
 import { spawn } from 'child_process';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { logger } from '../logger.js';
+import {
+  cookieArgs,
+  hasCookies,
+  ytDlpCookieArgs,
+} from '../cookies-store.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '../../data');
-const COOKIES_PATH = path.join(DATA_DIR, 'cookies.txt');
-
-export const hasCookies = () =>
-  fs.existsSync(COOKIES_PATH) && fs.statSync(COOKIES_PATH).size > 0;
-
-export const cookieArgs = () => (hasCookies() ? ['--cookies', COOKIES_PATH] : []);
+export { cookieArgs, hasCookies, ytDlpCookieArgs };
 
 export const registerProcess = (proc, options = {}) => {
   if (typeof options.onProcess === 'function') {
@@ -82,7 +76,7 @@ export const spawnCapture = ({ command, args, label, options, env = {} }) =>
 // options.useCookies is false.
 export const getMetadata = (url, options = {}) => {
   return new Promise((resolve, reject) => {
-    const cookies = options.useCookies === false ? [] : cookieArgs();
+    const cookies = options.useCookies === false ? [] : ytDlpCookieArgs();
     const args = ['--dump-json', '--skip-download', '--no-warnings', ...cookies, url];
 
     const proc = spawn('yt-dlp', args);

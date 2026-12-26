@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { spawn } from 'child_process';
+import { getStatus as getCookiesStatus } from './cookies-store.js';
 
 const TOOL_VERSION_ARGS = {
   ffmpeg: ['-version'],
@@ -74,6 +75,7 @@ export const getSystemStatus = async ({
       downloadsDirWritable: checkWritable(downloadsDir),
       disk
     },
+    cookies: getCookiesStatus(),
     checkedAt: new Date().toISOString()
   };
 };

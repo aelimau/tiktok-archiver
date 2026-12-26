@@ -139,17 +139,27 @@ Submit a URL for downloading.
 
 ### GET /api/status
 
-System status including server, queue, monitor, tools, and storage.
+System status including server, queue, monitor, tools, storage, and cookie metadata (never cookie values).
 
-### GET /api/cookies
-
-Get current cookies file content.
+- `cookies`: `{ "configured": boolean, "updatedAt": string | null, "sourceFormat": "netscape" | "json" | null, "mode": "file" | "browser" | "none", "browser"?: string, "profile"?: string }`
 
 ### POST /api/cookies
 
-Save cookies file content.
+Replace stored TikTok cookies (one-way). Accepts Netscape `cookies.txt` text or a JSON array export; non-TikTok domains are dropped on import. Writes `data/cookies.txt` (mode `0600`) and clears experimental browser mode.
 
 - Body: `{ "cookies": "..." }`
+- Errors: `400 INVALID_COOKIES` when the payload cannot be normalized.
+
+### DELETE /api/cookies
+
+Remove `data/cookies.txt` and cookie metadata.
+
+### POST /api/cookies/browser-mode
+
+Experimental: use yt-dlp `--cookies-from-browser` on the host running the backend instead of a cookie file. Mutually exclusive with file mode.
+
+- Body: `{ "enabled": boolean, "browser"?: "chrome" | "firefox" | "edge" | ... , "profile"?: string }`
+- Response includes updated `cookies` metadata (same shape as on `GET /api/status`).
 
 ## Archive
 

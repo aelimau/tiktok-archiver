@@ -24,6 +24,7 @@ import { createChannelRoutes } from './routes/channel-routes.js';
 import { createPostRoutes } from './routes/post-routes.js';
 import { createProviderRoutes } from './routes/provider-routes.js';
 import { createQueueRoutes } from './routes/queue-routes.js';
+import { cookiesStore } from './cookies-store.js';
 import { createSystemRoutes } from './routes/system-routes.js';
 import { createArchiveRoutes } from './routes/archive-routes.js';
 import { createUserRoutes } from './routes/user-routes.js';
@@ -39,7 +40,6 @@ const DOWNLOADS_DIR =
   process.env.DOWNLOADS_DIR || path.join(__dirname, '../downloads');
 const FRONTEND_DIST_DIR = path.join(__dirname, '../frontend/dist');
 const CHANNELS_FILE = path.join(DATA_DIR, 'channels.txt');
-const COOKIES_FILE = path.join(DATA_DIR, 'cookies.txt');
 const startedAt = new Date().toISOString();
 
 const app = express();
@@ -103,8 +103,7 @@ app.use(
     startedAt,
     dataDir: DATA_DIR,
     downloadsDir: DOWNLOADS_DIR,
-    cookiesFile: COOKIES_FILE,
-    fs,
+    cookiesStore,
   }),
 );
 app.use(

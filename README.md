@@ -140,9 +140,13 @@ https://www.tiktok.com/@username
 
 Blank lines and lines beginning with `#` are ignored. On startup and every background scan, the backend syncs this file into the `channels` table. Changes made through the web UI rewrite this file from database state.
 
-### `data/cookies.txt`
+### `data/cookies.txt` and `data/cookies.meta.json`
 
-Optional TikTok cookies in Netscape/Mozilla cookie file format. When present and non-empty, the backend passes it to `yt-dlp` and `gallery-dl`.
+Optional TikTok session cookies. The Access tab uploads Netscape `cookies.txt` or a JSON array export once; the API does not return stored values afterward (check `GET /api/status` → `cookies` for metadata only). Imports are normalized to Netscape format on disk with mode `0600`. Only `.tiktok.com` cookies are kept.
+
+When the file is present and non-empty, the backend passes it to `yt-dlp` and `gallery-dl`. Experimental browser mode (`POST /api/cookies/browser-mode`) lets yt-dlp read a local Chrome/Firefox/Edge profile instead; gallery-dl still needs a file for photo posts that require login.
+
+Cookie files remain plaintext. If `data/` is synced (e.g. cloud backup), treat it as sensitive.
 
 ### `data/tiktok.db`
 
@@ -216,9 +220,24 @@ The Download tab queues a single media URL with a provider choice for each kind.
 
 Each monitored source (a profile's Profile, Likes, or Reposts list) has its own download provider in the Profiles tab: `auto` (the fallback chain), `musicaldown`, `yt-dlp`, or `gallery-dl`. A named provider is tried alone; for photo posts `yt-dlp` cannot serve, the photo default applies. New posts from a source's scans use its provider, and queued posts keep the provider they were queued with. Profile scans always list posts with `yt-dlp`. Downloaded galleries appear in the archive for viewing and per-file downloads.
 
-### Cookies
+### Access (cookies)
 
-The Cookies tab reads and writes `data/cookies.txt`. Use Netscape cookie format exported from a logged-in browser session.
+The Access tab shows whether cookies are configured and when they were last replaced—not the secret values. Paste or drop a Netscape export or JSON cookie array, save once, and the staging area clears. Use **Remove stored cookies** to delete the server file. Optional **browser profile** mode (experimental) uses yt-dlp on the same machine as the backend.
+
+Example JSON import shape (values illustrative):
+
+```json
+[
+  {
+    "domain": ".tiktok.com",
+    "name": "sessionid",
+    "value": "<from your browser>",
+    "path": "/",
+    "secure": true,
+    "expirationDate": 1716503990
+  }
+]
+```
 
 ### Queue
 
@@ -253,8 +272,9 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 | `POST` | `/api/queue/pause` | Pause queue processing |
 | `POST` | `/api/queue/resume` | Resume queue processing |
 | `DELETE` | `/api/queue/history/completed` | Clear completed and cancelled history |
-| `GET` | `/api/cookies` | Read stored cookies |
-| `POST` | `/api/cookies` | Save stored cookies |
+| `POST` | `/api/cookies` | Replace stored cookies (Netscape or JSON) |
+| `DELETE` | `/api/cookies` | Remove stored cookies |
+| `POST` | `/api/cookies/browser-mode` | Toggle experimental yt-dlp browser cookies |
 
 ## Operational Notes
 

@@ -1,6 +1,6 @@
 # TikTok Archiver — backlog
 
-Items are grouped by area. **Verified** notes come from the current codebase (`backend/`, `frontend/`, `docs/`).
+Open items only (`[ ]`). Same **##** sections as `TODO.1` / `TODO.3`. **Verified** notes come from the current codebase (`backend/`, `frontend/`, `docs/`).
 
 ---
 
@@ -16,9 +16,6 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 - [ ] **Default chain: prefer musicaldown for TikTok video downloads, ytdlp as fallback**  
   **Verified:** Registry order is `[ytdlp, musicaldown, gallery-dl]` (`backend/providers/index.js`). Defaults prefer **ytdlp** first (`DEFAULT_DOWNLOAD_POLICY`). Profile **listing** already uses yt-dlp only (`backend/downloader.js` `scanProfile`)—that matches “ytdlp as profiler.”  
   **This item is a product default change**, not new plumbing: e.g. default video provider `musicaldown` with fallback on, or reorder registry for TikTok URLs only.
-
-- [x] **ytdlp: best quality / HEVC when better than H.264**  
-  **Resolved (2026-12-26):** yt-dlp uses `bv*+ba/b` (`backend/yt-dlp-options.js` `ARCHIVAL_VIDEO_FORMAT`). Commit runs ffprobe and stores `metadata_json.playback.by_path`; `GET /api/posts/:id` exposes `browser_playable` / `video_codec`; `ArchiveViewer` shows poster + download when not browser-playable (runtime `onError` fallback when unknown). Plan: archival yt-dlp quality (implemented).
 
 ### Provider model & monitoring
 
@@ -37,11 +34,7 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 
 ## Observability & traceability
 
-- [x] **Log and show which provider actually downloaded each post (and deviations)**  
-  **Verified:** `metadata_json.acquisition` on commit (`download-provenance.js`, `commit-download.js`); enriched on `GET /api/posts/:id`; Archive **File details** and Activity `status_message` on completed post jobs.
-
-- [x] **Log canonical TikTok URL; open link from archive / user views**  
-  **Verified:** `posts.url` at commit; Archive **File details** + footer link (`ArchiveViewer.jsx`); Likes prefers archived `post.url` over scan-time `entry.url` (`users.js`, `Users.jsx`). Dedicated server audit log still out of scope.
+_No open items — see `TODO.3`._
 
 ---
 
@@ -64,16 +57,15 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 
 ## Archive playback & media quality
 
-- [x] **Some archived videos: no thumbnail and won’t play in browser, file on disk OK**  
-  **Resolved (2026-12-26):** Handles starting with `.` (e.g. `@.tootired_4u`) archive to dot-prefixed filenames; `express.static` default `dotfiles: "deny"` returned SPA HTML for `/media/...` instead of bytes—fixed in `backend/index.js` with `{ dotfiles: 'allow' }`; regression `backend/media-static.test.js`. Plan: `plans/archive-browser-playback-investigation.plan.md` (completed).  
-  **Still possible elsewhere:** failed ffmpeg thumb or `file_path` as slideshow directory. HEVC from any provider uses viewer poster fallback when `browser_playable` is false.
+_No open items — see `TODO.3`._
 
 ---
 
 ## Profile & user experience
 
 - [ ] **Fetch profile metadata (bio, display name, followers, likes, avatar)**  
-  **Verified:** Users/Profiles use **generated avatar tones** only (`getAvatarTone`, no TikTok avatar URL). No schema fields for follower counts or bio in `schema.js` / channels table.
+  **Verified:** Users/Profiles use **generated avatar tones** only (`getAvatarTone`, no TikTok avatar URL). No schema fields for follower counts or bio in `schema.js` / `channels` table. `scanProfile` (`downloader.js`) only flat-lists posts; yt-dlp playlist JSON has secUid + video count, not bio/followers/avatar.  
+  **Plan:** `plans/profile-metadata.plan.md` — parse `webapp.user-detail` (spike fetch path), store on `channels`, cache avatar under `data/avatars/`, refresh on profile scan, extend Users/Profiles API + UI; distinguish TikTok `heart_count` from archiver `likes_count`.
 
 ---
 
@@ -107,13 +99,15 @@ Items are grouped by area. **Verified** notes come from the current codebase (`b
 - [ ] **Alternative: Activity tab = Queue only** (drop Now+Recent split; optional dedicated History tab)  
   Design option; app tab is already labeled “Activity” (`App.jsx`).
 
+- [ ] **Activity: link queue row / progress to archived post or job record (“View”)**  
+  **Verified:** From user sketch (TODO.1). Completed post jobs create catalog rows but Activity has no jump to Archive post or stable deep link to the job row beyond inline logs.  
+  **Fix direction:** When `status_message` / committed post id is known, offer **View in archive** or **View job** on completed download rows.
+
 ---
 
 ## Shell & navigation
 
-- [x] **Sidebar: collapsible, more compact**  
-  **Resolved (2026-12-26):** Collapse/expand control on the sidebar (tablet/desktop); collapsed mode uses the icon rail (`--nav-rail`), expanded uses the full drawer (`--nav-drawer`); choice persisted in `localStorage`.  
-  **Verified:** `sidebar-collapsed` on `.app-shell` (`App.jsx`); toggle + `nav-item-label` markup; styles in `shell.css`; `getInitialSidebarCollapsed` / `setSidebarCollapsed` in `sidebarNav.js` (defaults to rail when viewport ≤1023px and no saved preference). Mobile bottom nav unchanged.
+_No open items — see `TODO.3`._
 
 ---
 
