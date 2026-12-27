@@ -31,8 +31,19 @@ const jobStatusTone = (status) => {
 
 // Scan jobs are labelled by the source they scan; older jobs without one are profile scans.
 const SCAN_LABELS = { profile: "profile scan", likes: "likes scan", reposts: "reposts scan" };
-const jobTypeLabel = (job) =>
-  job.type === "channel" ? SCAN_LABELS[job.source] || "profile scan" : "download";
+const jobTypeLabel = (job) => {
+  if (job.type === "import") return "URL import";
+  if (job.type === "channel") return SCAN_LABELS[job.source] || "profile scan";
+  return "download";
+};
+
+const displayJobUrl = (job) => {
+  if (job.type === "import") {
+    const match = /^import:\/\/batch\/(\d+)$/.exec(job.url);
+    if (match) return `Import batch #${match[1]}`;
+  }
+  return readableUrl(job.url);
+};
 
 const statusIcon = (status) => {
   if (status === "downloading") return "downloading";
@@ -76,7 +87,7 @@ function JobRow({ job, selected, onSelect, onAction, providers }) {
     <article className={`job-item ${selected ? "active-selection" : ""}`}>
       <button type="button" className="job-main" onClick={() => onSelect(job)}>
         <span className="job-title-row">
-          <strong className="job-url" title={job.url}>{readableUrl(job.url)}</strong>
+          <strong className="job-url" title={job.url}>{displayJobUrl(job)}</strong>
           <span className={`job-status-badge ${job.status}`}>
             <Icon name={statusIcon(job.status)} size={16} />
             {job.status}
@@ -92,7 +103,7 @@ function JobRow({ job, selected, onSelect, onAction, providers }) {
           <span className="progress-bar-fill" style={{ width: `${progress}%` }} />
         </span>
         {job.next_attempt_at ? <span className="retry-note">Retry {formatDateTime(job.next_attempt_at)}</span> : null}
-        {job.status === "completed" && job.type === "post" && job.status_message ? (
+        {job.status_message && (job.type === "import" || (job.status === "completed" && job.type === "post")) ? (
           <span className="job-completion-note">{job.status_message}</span>
         ) : null}
       </button>

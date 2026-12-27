@@ -21,6 +21,10 @@ import {
 } from './repositories/liked-entry-repository.js';
 import * as jobs from './repositories/job-repository.js';
 import { getPostById } from './repositories/post-repository.js';
+import * as importBatchRepo from './repositories/import-batch-repository.js';
+import { cancelImportBatch } from './import-batch.js';
+
+const IMPORT_CHUNK_SIZE = 50;
 
 /**
  * Deep download queue module.
@@ -50,8 +54,11 @@ export const createDownloadQueue = ({ database, acquisition }) => {
 
   // Scan jobs are labelled by the source they scan; older jobs without one are profile scans.
   const SCAN_LABELS = { profile: 'profile scan', likes: 'likes scan', reposts: 'reposts scan' };
-  const jobTypeLabel = (job) =>
-    job.type === 'channel' ? SCAN_LABELS[job.source] || 'profile scan' : 'download';
+  const jobTypeLabel = (job) => {
+    if (job.type === 'import') return 'URL import';
+    if (job.type === 'channel') return SCAN_LABELS[job.source] || 'profile scan';
+    return 'download';
+  };
 
   const withKind = (job) => ({
     ...job,
@@ -151,6 +158,9 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       'cancelled',
       'Cancelled by user',
     );
+    if (job.type === 'import' && job.import_batch_id) {
+      await cancelImportBatch({ run, get, all }, job.import_batch_id);
+    }
   };
 
   const retry = async (jobId, { policy } = {}) => {
@@ -221,6 +231,33 @@ export const createDownloadQueue = ({ database, acquisition }) => {
     await updateLastChecked(run, owner);
   };
 
+  const enqueuePostsFromScanEntries = async ({
+    entries,
+    owner,
+    source,
+    provider,
+    linkSources = true,
+  }) => {
+    let newPostsCount = 0;
+    for (const entry of entries) {
+      if (!entry.id) continue;
+      const postId = String(entry.id);
+      if (linkSources) {
+        await linkPostSource(run, { postId, channelId: owner, source });
+      }
+      const postExists = await getPostById(get, postId);
+      if (postExists) continue;
+      const queued = await jobs.enqueueJob(run, get, scanEntryUrl(owner, entry), 'post', {
+        channelId: owner,
+        source,
+        mediaKind: entry.media_kind || null,
+        provider,
+      });
+      if (queued.created || queued.requeued) newPostsCount += 1;
+    }
+    return newPostsCount;
+  };
+
   const scanChannel = async (job) => {
     const { source, owner } = scanTarget(job);
     await jobs.updateJobStatus(
@@ -243,27 +280,16 @@ export const createDownloadQueue = ({ database, acquisition }) => {
 
     if (source === 'likes') await recordLikedScan(owner, entries);
 
-    // Posts queued by this scan use the source's download provider.
     const sourceRow = await getChannelSource(get, owner, source);
     const provider = sourceRow?.download_provider || DEFAULT_SOURCE_PROVIDER;
 
-    let newPostsCount = 0;
-    for (const entry of entries) {
-      if (!entry.id) continue;
-      const postId = String(entry.id);
-      // Every entry is linked to this profile source, whether it is already
-      // archived, already queued, or queued by this scan.
-      await linkPostSource(run, { postId, channelId: owner, source });
-      const postExists = await getPostById(get, postId);
-      if (postExists) continue;
-      const queued = await jobs.enqueueJob(run, get, scanEntryUrl(owner, entry), 'post', {
-        channelId: owner,
-        source,
-        mediaKind: entry.media_kind || null,
-        provider,
-      });
-      if (queued.created || queued.requeued) newPostsCount += 1;
-    }
+    const newPostsCount = await enqueuePostsFromScanEntries({
+      entries,
+      owner,
+      source,
+      provider,
+      linkSources: true,
+    });
 
     const latest = await jobs.getJobById(get, job.id);
     if (latest?.status === 'cancelled') {
@@ -291,6 +317,66 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       );
       throw error;
     }
+  };
+
+  const processImport = async (job) => {
+    const batchId =
+      job.import_batch_id ??
+      Number.parseInt(String(job.url).replace(/^import:\/\/batch\//, ''), 10);
+    if (!batchId || Number.isNaN(batchId)) {
+      throw new ApiError(400, 'INVALID_IMPORT_JOB', 'Import job is missing a batch id');
+    }
+
+    const batch = await importBatchRepo.getBatchById(get, batchId);
+    if (!batch) {
+      throw new ApiError(404, 'NOT_FOUND', `Import batch ${batchId} not found`);
+    }
+
+    const totalItems = await importBatchRepo.countBatchItems(all, batchId);
+    const downloadPolicy = job.download_policy || batch.policy_json || null;
+
+    await jobs.updateJobStatus(
+      run,
+      job.id,
+      0,
+      'downloading',
+      `Expanding import batch #${batchId} (${totalItems} URLs)...`,
+    );
+
+    while (true) {
+      const latest = await jobs.getJobById(get, job.id);
+      if (latest?.status === 'cancelled') {
+        await importBatchRepo.updateBatchStatus(run, batchId, 'cancelled');
+        await importBatchRepo.markPendingItemsSkipped(run, batchId);
+        return;
+      }
+
+      const pending = await importBatchRepo.listPendingItems(all, batchId, IMPORT_CHUNK_SIZE);
+      if (!pending.length) break;
+
+      for (const item of pending) {
+        const queued = await jobs.enqueueJob(run, get, item.url, item.type, {
+          source: 'import',
+          downloadPolicy,
+          importBatchId: batchId,
+        });
+        let state = 'enqueued';
+        if (!queued.created && !queued.requeued) state = 'skipped';
+        await importBatchRepo.markItemState(run, item.id, state, queued.id);
+      }
+
+      const counts = await importBatchRepo.countItemsByState(all, batchId);
+      const done = counts.enqueued + counts.skipped;
+      const progress =
+        totalItems > 0 ? Math.min(99, Math.round((done / totalItems) * 100)) : 100;
+      const statusLine = `Enqueued ${done} / ${totalItems} URLs (${counts.pending} remaining)...`;
+      await jobs.updateJobStatus(run, job.id, progress, 'downloading', statusLine);
+    }
+
+    const finalCounts = await importBatchRepo.countItemsByState(all, batchId);
+    const summary = `Import complete. Enqueued ${finalCounts.enqueued}, skipped ${finalCounts.skipped} duplicate or active jobs.`;
+    await importBatchRepo.updateBatchStatus(run, batchId, 'completed');
+    await jobs.updateJobStatus(run, job.id, 100, 'completed', summary);
   };
 
   const processMedia = async (job) => {
@@ -337,6 +423,7 @@ export const createDownloadQueue = ({ database, acquisition }) => {
   const processJob = async (job) => {
     if (job.type === 'channel') return processChannel(job);
     if (job.type === 'post') return processMedia(job);
+    if (job.type === 'import') return processImport(job);
     throw new ApiError(
       400,
       'INVALID_JOB_TYPE',

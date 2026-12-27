@@ -115,7 +115,32 @@ export const createQueueSchema = async (database) => {
       media_kind TEXT,
       download_policy TEXT,
       provider TEXT,
-      status_message TEXT
+      status_message TEXT,
+      import_batch_id INTEGER
+    )
+  `);
+  await database.run(`
+    CREATE TABLE import_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      status TEXT NOT NULL,
+      policy_json TEXT,
+      label TEXT,
+      created_at TEXT NOT NULL,
+      stats_json TEXT,
+      error_message TEXT,
+      import_job_id INTEGER
+    )
+  `);
+  await database.run(`
+    CREATE TABLE import_batch_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch_id INTEGER NOT NULL,
+      ordinal INTEGER NOT NULL,
+      url TEXT NOT NULL,
+      type TEXT NOT NULL,
+      line INTEGER,
+      state TEXT NOT NULL DEFAULT 'pending',
+      job_id INTEGER
     )
   `);
   await database.run(`

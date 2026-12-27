@@ -11,9 +11,12 @@ import { resolveDownloadPolicy, serializeDownloadPolicy } from './download-polic
 import { detectUrlType } from './identity.js';
 import {
   enqueueBulkTargets,
+  IMPORT_BATCH_MAX,
   parseBulkUrlList,
   resolveBulkInputText,
+  SYNC_BULK_MAX,
 } from './bulk-url-import.js';
+import { getBatchStatus, submitImportBatch } from './import-batch.js';
 import { getSystemStatus } from './status.js';
 import { defaultProviders } from './providers/index.js';
 import {
@@ -150,18 +153,18 @@ app.post(
   }),
 );
 
-const handleBulkInput = (body) => {
+const handleBulkPreview = (body) => {
   const text = resolveBulkInputText(body);
   if (!text.trim()) {
     throw new ApiError(400, 'INVALID_BODY', 'text or urls is required');
   }
-  return parseBulkUrlList(text);
+  return parseBulkUrlList(text, { maxUniqueUrls: IMPORT_BATCH_MAX });
 };
 
 app.post(
   '/api/download-bulk/preview',
   asyncRoute(async (req, res) => {
-    const parsed = handleBulkInput(req.body);
+    const parsed = handleBulkPreview(req.body);
     res.json({
       targets: parsed.targets,
       errors: parsed.errors,
@@ -171,34 +174,110 @@ app.post(
   }),
 );
 
+const resolveBulkPolicy = (body) => {
+  const suppliedPolicy = parseDownloadPolicy(body?.policy, defaultProviders.supportsKind);
+  const policy = resolveDownloadPolicy(suppliedPolicy);
+  const serializedPolicy = suppliedPolicy ? serializeDownloadPolicy(policy) : null;
+  return { policy, serializedPolicy };
+};
+
 app.post(
-  '/api/download-bulk',
+  '/api/import-batches',
   asyncRoute(async (req, res) => {
-    const parsed = handleBulkInput(req.body);
-    if (!parsed.targets.length) {
+    const text = resolveBulkInputText(req.body);
+    if (!text.trim()) {
+      throw new ApiError(400, 'INVALID_BODY', 'text or urls is required');
+    }
+    const { policy, serializedPolicy } = resolveBulkPolicy(req.body);
+    const label =
+      typeof req.body?.label === 'string' && req.body.label.trim()
+        ? req.body.label.trim()
+        : null;
+    const result = await submitImportBatch(downloadQueue, database, text, {
+      policyJson: serializedPolicy,
+      label,
+      resolvedPolicy: policy,
+    });
+    if (!result.batch.total) {
       throw new ApiError(
         400,
         'NO_URLS',
-        parsed.errors.length
+        result.errors.length
           ? 'No valid URLs to queue; fix export or invalid links and try again'
           : 'No URLs found in text',
       );
     }
-    const suppliedPolicy = parseDownloadPolicy(req.body?.policy, defaultProviders.supportsKind);
-    const policy = resolveDownloadPolicy(suppliedPolicy);
-    const serializedPolicy = suppliedPolicy ? serializeDownloadPolicy(policy) : null;
-    const { results, summary } = await enqueueBulkTargets(
-      downloadQueue,
-      parsed.targets,
-      { downloadPolicy: serializedPolicy },
-    );
-    const status = summary.queued > 0 ? 201 : 200;
-    res.status(status).json({
-      message: 'Bulk download batch processed',
-      policy,
-      summary: { ...summary, invalid: parsed.errors.length },
-      results,
-      errors: parsed.errors,
+    res.status(201).json(result);
+  }),
+);
+
+app.get(
+  '/api/import-batches/:id',
+  asyncRoute(async (req, res) => {
+    const batchId = Number.parseInt(req.params.id, 10);
+    if (!batchId || Number.isNaN(batchId)) {
+      throw new ApiError(400, 'INVALID_ID', 'Batch id must be a number');
+    }
+    res.json(await getBatchStatus(database, batchId));
+  }),
+);
+
+app.post(
+  '/api/download-bulk',
+  asyncRoute(async (req, res) => {
+    const text = resolveBulkInputText(req.body);
+    if (!text.trim()) {
+      throw new ApiError(400, 'INVALID_BODY', 'text or urls is required');
+    }
+    const { policy, serializedPolicy } = resolveBulkPolicy(req.body);
+    const sync =
+      req.query.sync === '1' || req.query.sync === 'true' || req.body?.sync === true;
+
+    if (sync) {
+      const parsed = parseBulkUrlList(text, { maxUniqueUrls: SYNC_BULK_MAX });
+      if (!parsed.targets.length) {
+        throw new ApiError(
+          400,
+          'NO_URLS',
+          parsed.errors.length
+            ? 'No valid URLs to queue; fix export or invalid links and try again'
+            : 'No URLs found in text',
+        );
+      }
+      const { results, summary } = await enqueueBulkTargets(downloadQueue, parsed.targets, {
+        downloadPolicy: serializedPolicy,
+      });
+      const status = summary.queued > 0 ? 201 : 200;
+      res.status(status).json({
+        message: 'Bulk download batch processed (sync)',
+        policy,
+        summary: { ...summary, invalid: parsed.errors.length },
+        results,
+        errors: parsed.errors,
+      });
+      return;
+    }
+
+    const result = await submitImportBatch(downloadQueue, database, text, {
+      policyJson: serializedPolicy,
+      resolvedPolicy: policy,
+    });
+    if (!result.batch.total) {
+      throw new ApiError(
+        400,
+        'NO_URLS',
+        result.errors.length
+          ? 'No valid URLs to queue; fix export or invalid links and try again'
+          : 'No URLs found in text',
+      );
+    }
+    res.status(201).json({
+      message: `Import batch #${result.batch.id} started`,
+      policy: result.policy,
+      batchId: result.batch.id,
+      batch: result.batch,
+      importJob: result.importJob,
+      errors: result.errors,
     });
   }),
 );

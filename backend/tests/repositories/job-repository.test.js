@@ -87,7 +87,8 @@ describe('job-repository', () => {
         media_kind TEXT,
         provider TEXT,
         download_policy TEXT,
-        status_message TEXT
+        status_message TEXT,
+        import_batch_id INTEGER
       )
     `);
     await dbRun(`

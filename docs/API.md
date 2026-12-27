@@ -142,17 +142,29 @@ Parse a pasted or uploaded URL list without enqueueing jobs.
 - Body: `{ "text"?: string, "urls"?: string[] }` — at least one required; `text` wins when both are sent.
 - Extracts `http(s)` URLs from each line, dedupes, classifies with the same rules as `POST /api/download-url`.
 - `tiktokv.com` export links return per-line `EXPORT_IMPORT` errors (use TikTok export import when available).
-- Cap: **500** unique URLs per request; bulk text max **1_000_000** characters.
+- Cap: **10_000** unique URLs per request; bulk text max **1_000_000** characters.
 - Response: `{ "targets": [{ "url", "type", "line" }], "errors": [{ "line", "raw", "code", "message" }], "counts": { "post", "channel" }, "stats": { "lines", "rawUrls", "unique", "duplicatesRemoved", "invalid" } }`
+
+### POST /api/import-batches
+
+Create an async import batch and enqueue one **`import`** job that expands the list into `post` / `channel` jobs in the worker.
+
+- Body: `{ "text"?: string, "urls"?: string[], "policy"?: Policy, "label"?: string }`
+- Response **201**: `{ "batch": { "id", "total", "invalid" }, "importJob": { "id", "status" }, "errors": [...], "policy" }`
+- Errors: `400 NO_URLS` when nothing valid remains; `400 BULK_LIMIT` when more than 10_000 unique URLs.
+
+### GET /api/import-batches/:id
+
+Import batch progress: `{ "id", "status", "total", "importJobId", "enqueued", "skipped", "pending", "invalid", "createdAt", ... }`.
 
 ### POST /api/download-bulk
 
-Enqueue many URLs with one download policy.
+Enqueue many URLs with one download policy (alias for async import batch).
 
 - Body: `{ "text"?: string, "urls"?: string[], "policy"?: Policy }` (same `Policy` shape as `POST /api/download-url`).
-- Parses with the same rules as `/api/download-bulk/preview`, then enqueues one job per unique target.
-- Errors: `400 NO_URLS` when nothing valid remains; `400 BULK_LIMIT` when more than 500 unique URLs.
-- Response: `{ "policy", "summary": { "submitted", "queued", "requeued", "skipped", "invalid" }, "results": [{ "url", "type", "status", "job" }], "errors": [...] }` — `status` is `created`, `requeued`, or `skipped_existing`.
+- Default: creates an import batch and returns quickly with `{ "batchId", "batch", "importJob", "errors", "policy" }` — the worker enqueues child jobs in chunks.
+- Query `?sync=1` (or body `"sync": true`): legacy synchronous enqueue, max **50** unique URLs; response `{ "summary", "results", ... }`.
+- Errors: `400 NO_URLS` when nothing valid remains; `400 BULK_LIMIT` when over the cap for the chosen mode.
 
 ## System
 

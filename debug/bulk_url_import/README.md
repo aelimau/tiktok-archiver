@@ -11,10 +11,10 @@ for tiktok data export files:
     .json formats is a single file 
 
     if zip is given:
-        if its txt:
+        if its txt: (TikTok_Data_1798239787.zip)
             expose selector buttons, so user can select which files to process
             process the selected files 
-        if its json:
+        if its json: (TikTok_Data_1798239786.zip)
             expose selector buttons, so user can select which files to process
             process the selected keys 
 

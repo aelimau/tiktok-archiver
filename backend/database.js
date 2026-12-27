@@ -163,6 +163,7 @@ export const initDb = async () => {
   // Download provider of the monitored source that queued the post (see channel_sources).
   await addColumnIfMissing('download_jobs', 'provider', 'TEXT');
   await addColumnIfMissing('download_jobs', 'status_message', 'TEXT');
+  await addColumnIfMissing('download_jobs', 'import_batch_id', 'INTEGER');
   // Legacy per-profile provider policy. Read once by the source-provider backfill.
   await addColumnIfMissing('channels', 'download_policy', 'TEXT');
   await migrateGalleryDlJobs(dbRun);
@@ -207,6 +208,37 @@ export const initDb = async () => {
       PRIMARY KEY (post_id, channel_id, source)
     )
   `);
+
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS import_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      status TEXT NOT NULL,
+      policy_json TEXT,
+      label TEXT,
+      created_at TEXT NOT NULL,
+      stats_json TEXT,
+      error_message TEXT,
+      import_job_id INTEGER
+    )
+  `);
+
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS import_batch_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      batch_id INTEGER NOT NULL,
+      ordinal INTEGER NOT NULL,
+      url TEXT NOT NULL,
+      type TEXT NOT NULL,
+      line INTEGER,
+      state TEXT NOT NULL DEFAULT 'pending',
+      job_id INTEGER,
+      FOREIGN KEY (batch_id) REFERENCES import_batches (id) ON DELETE CASCADE
+    )
+  `);
+
+  await dbRun(
+    'CREATE INDEX IF NOT EXISTS idx_import_batch_items_batch_state ON import_batch_items (batch_id, state)',
+  );
 
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_jobs_status_next ON download_jobs (status, next_attempt_at, id)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_post_sources_channel_source ON post_sources (channel_id, source, post_id)');

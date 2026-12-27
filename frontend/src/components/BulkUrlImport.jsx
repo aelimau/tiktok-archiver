@@ -4,7 +4,7 @@ import Button from "./ui/Button";
 import Alert from "./ui/Alert";
 import { Field } from "./ui/Field";
 
-const BULK_URL_MAX = 500;
+const IMPORT_BATCH_MAX = 10_000;
 
 export default function BulkUrlImport({
   policy,
@@ -90,13 +90,16 @@ export default function BulkUrlImport({
         },
         "Failed to queue bulk downloads",
       );
-      const { summary } = data;
-      const parts = [];
-      if (summary.queued) parts.push(`${summary.queued} queued`);
-      if (summary.requeued) parts.push(`${summary.requeued} requeued`);
-      if (summary.skipped) parts.push(`${summary.skipped} already in queue`);
-      if (summary.invalid) parts.push(`${summary.invalid} invalid skipped`);
-      onQueued?.(parts.length ? parts.join(", ") : "No new jobs added", data);
+      const batchId = data.batchId ?? data.batch?.id;
+      const importJobId = data.importJob?.id;
+      const total = data.batch?.total ?? preview.stats.unique;
+      const invalid = data.errors?.length ?? 0;
+      const parts = [
+        `Import batch #${batchId} started (${total} URL${total === 1 ? "" : "s"})`,
+      ];
+      if (importJobId) parts.push(`job #${importJobId} in Activity`);
+      if (invalid) parts.push(`${invalid} invalid skipped`);
+      onQueued?.(parts.join(". "), data);
       setText("");
       setPreview(null);
     } catch (err) {
@@ -107,7 +110,7 @@ export default function BulkUrlImport({
   };
 
   const validCount = preview?.stats?.unique ?? 0;
-  const overCap = validCount > BULK_URL_MAX;
+  const overCap = validCount > IMPORT_BATCH_MAX;
 
   return (
     <div className="stacked-form bulk-import-fields">
@@ -212,7 +215,7 @@ export default function BulkUrlImport({
             <Alert tone="info">No valid URLs to queue. Fix the list and review again.</Alert>
           ) : null}
           {overCap ? (
-            <Alert tone="error">At most {BULK_URL_MAX} URLs per batch. Shorten the list and review again.</Alert>
+            <Alert tone="error">At most {IMPORT_BATCH_MAX.toLocaleString()} URLs per batch. Shorten the list and review again.</Alert>
           ) : null}
         </div>
       ) : null}
@@ -231,7 +234,7 @@ export default function BulkUrlImport({
         {queueBusy
           ? "Queueing..."
           : preview
-            ? `Queue ${preview.stats.unique} download${preview.stats.unique === 1 ? "" : "s"}`
+            ? `Start import (${preview.stats.unique} URL${preview.stats.unique === 1 ? "" : "s"})`
             : "Queue downloads"}
       </Button>
     </div>

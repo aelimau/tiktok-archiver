@@ -1,7 +1,12 @@
 import { detectUrlType } from './identity.js';
 import { ApiError } from './validation.js';
 
+/** Max unique URLs in preview and legacy sync bulk enqueue. */
 export const BULK_URL_MAX = 500;
+/** Max unique URLs stored in an async import batch. */
+export const IMPORT_BATCH_MAX = 10_000;
+/** Max URLs when using ?sync=1 on download-bulk. */
+export const SYNC_BULK_MAX = 50;
 export const BULK_TEXT_MAX_CHARS = 1_000_000;
 
 const URL_TOKEN_RE = /https?:\/\/[^\s<>"']+/gi;
@@ -60,7 +65,8 @@ const assertBulkTextSize = (text) => {
  *   stats: { lines: number, rawUrls: number, unique: number, duplicatesRemoved: number, invalid: number }
  * }}
  */
-export const parseBulkUrlList = (text) => {
+export const parseBulkUrlList = (text, options = {}) => {
+  const maxUniqueUrls = options.maxUniqueUrls ?? BULK_URL_MAX;
   assertBulkTextSize(text);
   const lines = String(text || '').split(/\r?\n/);
   const targets = [];
@@ -108,11 +114,11 @@ export const parseBulkUrlList = (text) => {
     }
   });
 
-  if (targets.length > BULK_URL_MAX) {
+  if (targets.length > maxUniqueUrls) {
     throw new ApiError(
       400,
       'BULK_LIMIT',
-      `At most ${BULK_URL_MAX} unique URLs per batch (found ${targets.length})`,
+      `At most ${maxUniqueUrls} unique URLs per batch (found ${targets.length})`,
     );
   }
 

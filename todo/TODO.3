@@ -26,6 +26,9 @@ Shipped items only (`[x]`). Same **##** sections as `TODO.2`. Agent moves items 
 - [x] **Bulk URL import (paste / plain `.txt`)**  
   **Resolved (2026-12-27):** Download tab **Single | Bulk** mode (`DownloaderForm.jsx`, `BulkUrlImport.jsx`); drop zone matches Access (`cookie-drop-zone`); `POST /api/download-bulk/preview` + `POST /api/download-bulk` (`backend/bulk-url-import.js`, max 500 URLs); `tiktokv.com` rejected with export-import hint. Plan: `plans/completed/bulk-url-import.plan.md`.
 
+- [x] **Async import batches (worker fan-out for bulk / export)**  
+  **Resolved (2026-12-27):** `import_batches` / `import_batch_items`; job type **`import`** and `processImport` chunked fan-out (`backend/download-queue.js`, `backend/import-batch.js`); `POST /api/import-batches`, async `POST /api/download-bulk` (`?sync=1` for ≤50), `GET /api/import-batches/:id`; Bulk UI + Activity **URL import** label (`BulkUrlImport.jsx`, `LogQueue.jsx`). Plan: `plans/completed/async-import-batch.plan.md`.
+
 ---
 
 ## Archive playback & media quality

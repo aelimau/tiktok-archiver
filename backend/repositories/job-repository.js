@@ -3,7 +3,7 @@
  * Each function accepts database helpers (dbRun, dbGet, dbAll) for dependency injection.
  */
 
-const JOB_TYPES = new Set(['channel', 'post']);
+const JOB_TYPES = new Set(['channel', 'post', 'import']);
 const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'];
 const ACTIVE_STATUSES = ['pending', 'downloading'];
 const LOG_CAP = 200000;
@@ -74,9 +74,10 @@ export const updateJobStatus = async (
   if (status === 'downloading') {
     await dbRun(
       `UPDATE download_jobs
-       SET progress = ?, status = ?, log_output = substr(log_output || ?, -?), started_at = COALESCE(started_at, ?), status_message = NULL
+       SET progress = ?, status = ?, log_output = substr(log_output || ?, -?), started_at = COALESCE(started_at, ?),
+           status_message = CASE WHEN ? != '' THEN ? ELSE status_message END
        WHERE id = ?`,
-      [progress, status, `[${time}] ${statusText}\n`, LOG_CAP, time, jobId],
+      [progress, status, `[${time}] ${statusText}\n`, LOG_CAP, time, statusText, statusText, jobId],
     );
   } else if (status === 'completed') {
     const completionLine = statusText || 'Job completed successfully.';
@@ -143,6 +144,7 @@ export const updateJobStatus = async (
  * @param {string} [options.mediaKind] - 'video' or 'slideshow', detected during the scan
  * @param {string|null} [options.downloadPolicy] - serialized provider policy
  * @param {string|null} [options.provider] - monitored source provider: auto, musicaldown, yt-dlp or gallery-dl
+ * @param {number|null} [options.importBatchId] - parent import batch when type is import
  * @returns {Promise<Object>} Job result with id, url, type, status
  */
 export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
@@ -156,10 +158,20 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
     options.provider || null,
   ];
   const downloadPolicy = options.downloadPolicy || null;
+  const importBatchId = options.importBatchId ?? null;
   try {
     const result = await dbRun(
-      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind, provider, download_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [url, type, 'pending', time, options.maxAttempts || 3, ...context, downloadPolicy],
+      `INSERT INTO download_jobs (url, type, status, created_at, max_attempts, channel_id, source, media_kind, provider, download_policy, import_batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        url,
+        type,
+        'pending',
+        time,
+        options.maxAttempts || 3,
+        ...context,
+        downloadPolicy,
+        importBatchId,
+      ],
     );
     return {
       id: result.lastID,
@@ -183,9 +195,10 @@ export const enqueueJob = async (dbRun, dbGet, url, type, options = {}) => {
                next_attempt_at = NULL, last_error_class = NULL, cancelled_at = NULL,
                channel_id = COALESCE(?, channel_id), source = COALESCE(?, source),
                media_kind = COALESCE(?, media_kind), provider = COALESCE(?, provider),
-               download_policy = COALESCE(?, download_policy)
+               download_policy = COALESCE(?, download_policy),
+               import_batch_id = COALESCE(?, import_batch_id)
            WHERE id = ?`,
-          [type, time, ...context, downloadPolicy, existingJob.id],
+          [type, time, ...context, downloadPolicy, importBatchId, existingJob.id],
         );
         return {
           id: existingJob.id,
