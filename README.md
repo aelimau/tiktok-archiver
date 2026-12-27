@@ -263,6 +263,8 @@ On startup, any interrupted `downloading` jobs are recovered back to `pending` w
 | `GET` | `/api/posts/:id/download` | Download one post media file |
 | `GET` | `/api/posts/:id/files/:index/download` | Download one file from a gallery-style archive item |
 | `POST` | `/api/download-url` | Queue an arbitrary TikTok profile or media URL; accepts optional per-kind `policy` |
+| `POST` | `/api/download-bulk/preview` | Parse a URL list (paste) without enqueueing |
+| `POST` | `/api/download-bulk` | Queue many URLs with one shared `policy` (max 500 unique links per request) |
 | `GET` | `/api/providers` | List download providers, optionally filtered with `?kind=video` or `?kind=photo` |
 | `GET` | `/api/queue` | List active and recent jobs, one page of each (`active_page`, `history_page`, `limit`) |
 | `GET` | `/api/queue/:id/logs` | Read a job log |

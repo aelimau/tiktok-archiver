@@ -135,6 +135,25 @@ Submit a URL for downloading.
 - URLs with a `/photo/` path use the photo column. Every other URL uses the video column.
 - Response includes the resolved `policy` and the queued `job`. It replaces the former `downloader` field.
 
+### POST /api/download-bulk/preview
+
+Parse a pasted or uploaded URL list without enqueueing jobs.
+
+- Body: `{ "text"?: string, "urls"?: string[] }` — at least one required; `text` wins when both are sent.
+- Extracts `http(s)` URLs from each line, dedupes, classifies with the same rules as `POST /api/download-url`.
+- `tiktokv.com` export links return per-line `EXPORT_IMPORT` errors (use TikTok export import when available).
+- Cap: **500** unique URLs per request; bulk text max **1_000_000** characters.
+- Response: `{ "targets": [{ "url", "type", "line" }], "errors": [{ "line", "raw", "code", "message" }], "counts": { "post", "channel" }, "stats": { "lines", "rawUrls", "unique", "duplicatesRemoved", "invalid" } }`
+
+### POST /api/download-bulk
+
+Enqueue many URLs with one download policy.
+
+- Body: `{ "text"?: string, "urls"?: string[], "policy"?: Policy }` (same `Policy` shape as `POST /api/download-url`).
+- Parses with the same rules as `/api/download-bulk/preview`, then enqueues one job per unique target.
+- Errors: `400 NO_URLS` when nothing valid remains; `400 BULK_LIMIT` when more than 500 unique URLs.
+- Response: `{ "policy", "summary": { "submitted", "queued", "requeued", "skipped", "invalid" }, "results": [{ "url", "type", "status", "job" }], "errors": [...] }` — `status` is `created`, `requeued`, or `skipped_existing`.
+
 ## System
 
 ### GET /api/status

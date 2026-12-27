@@ -9,6 +9,11 @@ import { createAcquisition } from './acquisition.js';
 import { createMonitoredProfiles } from './channels.js';
 import { resolveDownloadPolicy, serializeDownloadPolicy } from './download-policy.js';
 import { detectUrlType } from './identity.js';
+import {
+  enqueueBulkTargets,
+  parseBulkUrlList,
+  resolveBulkInputText,
+} from './bulk-url-import.js';
 import { getSystemStatus } from './status.js';
 import { defaultProviders } from './providers/index.js';
 import {
@@ -141,6 +146,59 @@ app.post(
       type: target.type,
       policy,
       job,
+    });
+  }),
+);
+
+const handleBulkInput = (body) => {
+  const text = resolveBulkInputText(body);
+  if (!text.trim()) {
+    throw new ApiError(400, 'INVALID_BODY', 'text or urls is required');
+  }
+  return parseBulkUrlList(text);
+};
+
+app.post(
+  '/api/download-bulk/preview',
+  asyncRoute(async (req, res) => {
+    const parsed = handleBulkInput(req.body);
+    res.json({
+      targets: parsed.targets,
+      errors: parsed.errors,
+      counts: parsed.counts,
+      stats: parsed.stats,
+    });
+  }),
+);
+
+app.post(
+  '/api/download-bulk',
+  asyncRoute(async (req, res) => {
+    const parsed = handleBulkInput(req.body);
+    if (!parsed.targets.length) {
+      throw new ApiError(
+        400,
+        'NO_URLS',
+        parsed.errors.length
+          ? 'No valid URLs to queue; fix export or invalid links and try again'
+          : 'No URLs found in text',
+      );
+    }
+    const suppliedPolicy = parseDownloadPolicy(req.body?.policy, defaultProviders.supportsKind);
+    const policy = resolveDownloadPolicy(suppliedPolicy);
+    const serializedPolicy = suppliedPolicy ? serializeDownloadPolicy(policy) : null;
+    const { results, summary } = await enqueueBulkTargets(
+      downloadQueue,
+      parsed.targets,
+      { downloadPolicy: serializedPolicy },
+    );
+    const status = summary.queued > 0 ? 201 : 200;
+    res.status(status).json({
+      message: 'Bulk download batch processed',
+      policy,
+      summary: { ...summary, invalid: parsed.errors.length },
+      results,
+      errors: parsed.errors,
     });
   }),
 );

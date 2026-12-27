@@ -182,7 +182,15 @@ export default function App() {
     if (activeTab === "channels") {
       return <ChannelManager onNavigateToQueue={() => navigate("queue")} />;
     }
-    if (activeTab === "downloader") return <DownloaderForm onNavigateToQueue={() => navigate("queue")} />;
+    if (activeTab === "downloader") {
+      const downloaderQuery = new URLSearchParams(query || "");
+      return (
+        <DownloaderForm
+          initialMode={downloaderQuery.get("mode") === "bulk" ? "bulk" : "single"}
+          onNavigateToQueue={() => navigate("queue")}
+        />
+      );
+    }
     if (activeTab === "cookies") return <CookieEditor />;
     if (activeTab === "queue") return <LogQueue onQueueChanged={fetchStatus} status={status} />;
     return <MediaBrowser onNavigateToDownload={() => navigate("downloader")} />;

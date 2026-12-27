@@ -250,6 +250,39 @@ textarea.cookies-textarea {
   color: var(--md-sys-color-on-surface-variant);
 }
 
+.download-mode-tabs {
+  margin-bottom: var(--space-4);
+}
+
+.bulk-import-preview {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--shape-sm);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.bulk-import-summary {
+  margin: 0 0 var(--space-2);
+  font: var(--md-sys-typescale-body-medium);
+}
+
+.bulk-import-errors .text-button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--md-sys-typescale-body-small);
+  color: var(--md-sys-color-primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.bulk-import-error-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  font: var(--md-sys-typescale-body-small);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
 .alert {
   display: flex;
   align-items: flex-start;

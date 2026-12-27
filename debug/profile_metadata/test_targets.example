@@ -1,0 +1,10 @@
+# Profile URL (required) — public handle works anonymously for most spikes.
+profile: https://www.tiktok.com/@khaby.lame
+
+# Optional companion video from the same author (enables yt-dlp vs itemStruct compare).
+video: https://www.tiktok.com/@khaby.lame/video/7721813467463978271
+
+# expectations
+# - ytdlp_playlist_shell: secUid + title, no follower/bio fields
+# - ytdlp_impersonate_webpage: webapp.user-detail with stats when TikTok cooperates
+# - ytdlp_dump_json on video: view/like/comment counts (post-level, not profile hearts)

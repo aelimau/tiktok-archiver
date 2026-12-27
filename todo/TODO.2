@@ -40,14 +40,15 @@ _No open items — see `TODO.3`._
 
 ## On-demand download & imports
 
-- [ ] **Bulk URL import: plain `.txt` and TikTok data exports**  
-  **Verified:** Download tab accepts a **single** URL per submit (`DownloaderForm.jsx` → `POST /api/download-url`). No batch enqueue API or file upload.  
-  **Sketch:** Support newline-delimited `.txt`, TikTok export `.txt`/`.json`, possibly the raw export ZIP.  
-  **Fix direction:** Parse → normalize URLs → enqueue `post` jobs (respect per-submit download policy); optional preview/dedupe before queue.
+- [ ] **Async import batches (worker fan-out for bulk / export)**  
+  **Verified:** `POST /api/download-bulk` enqueues all URLs synchronously in the HTTP handler (`enqueueBulkTargets`, `BULK_URL_MAX` 500). Profile monitoring instead enqueues one **`channel` job**; **`scanChannel`** expands to many **`post` jobs in the worker** (`download-queue.js`). Arbitrary URL lists cannot use `scanProfile` or monitored-profile state—a dedicated import batch + **`import` job type** is required (not a mock `channels.txt` profile).  
+  **Scope:** Persist batch + items, one parent import job, chunked enqueue in worker with shared fan-out helper extracted from `scanChannel`; migrate bulk paste API/UI to async response; shared backend for large lists.  
+  **Plan:** `plans/async-import-batch.plan.md`.
 
-- [ ] **TikTok export: resolve `tiktokv.com` / short links to canonical post URLs**  
-  **Verified:** `identity.js` handles TikTok handles and post IDs; no dedicated resolver for export-specific hosts. Exports often store tracking or short URLs that are not valid download targets as-is.  
-  **Fix direction:** Resolver module + tests with real export snippets; fall back to yt-dlp/unfold only if needed.
+- [ ] **TikTok data export import (ZIP / `.json` / export `.txt`)**  
+  **Verified:** No export parser or upload API. Example shapes under `debug/bulk_url_import/example_data/` (`Like List.txt` with `Link: https://www.tiktokv.com/share/video/…`, `user_data_tiktok.json`). `identity.js` does not resolve `tiktokv.com` / anonymized export hosts to `tiktok.com/@…/video/…`.  
+  **Scope:** Ingest export ZIP (select member `.txt` files or JSON keys), parse list formats, **resolve export URLs → canonical post URLs**, then create an **import batch** + worker fan-out (same as async import batches—do not add a second enqueue path). UI likely a third **Import** mode on Download or a follow-on wizard.  
+  **Depends on:** **Async import batches** (enqueue path); audio product decision below (exports include favorite sounds separately). **Fix direction:** Resolver module + export parsers + tests from fixtures; optional ZIP upload endpoint if client-side unzip is undesirable on large exports. Separate plan when picked (build on `plans/async-import-batch.plan.md`).
 
 - [ ] **[Decision] Audio: dedicated downloads vs strip vs slideshow-only**  
   **Verified:** `gallery-dl` **filters out** TikTok slideshow MP3s (`gallery-dl.js` `--filter`). Archive still models `audio` type, soundtrack UI in `ArchiveViewer.jsx`, and filters (`ArchiveFilters.jsx`). No first-class “audio-only download” on the Download tab.  
