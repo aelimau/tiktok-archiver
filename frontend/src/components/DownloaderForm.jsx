@@ -7,6 +7,7 @@ import Alert from "./ui/Alert";
 import { Field } from "./ui/Field";
 import ProviderPicker from "./ProviderPicker";
 import BulkUrlImport from "./BulkUrlImport";
+import ExportImport from "./ExportImport";
 
 const POLICY_COLUMNS = [
   { kind: "video", title: "Video", hint: "TikTok videos and other video links." },
@@ -14,7 +15,9 @@ const POLICY_COLUMNS = [
 ];
 
 export default function DownloaderForm({ onNavigateToQueue, initialMode = "single" }) {
-  const [mode, setMode] = useState(initialMode === "bulk" ? "bulk" : "single");
+  const normalizeMode = (value) =>
+    value === "bulk" || value === "export" ? value : "single";
+  const [mode, setMode] = useState(normalizeMode(initialMode));
   const [url, setUrl] = useState("");
   const [policy, setPolicy] = useState(DEFAULT_DOWNLOAD_POLICY);
   const [loading, setLoading] = useState(false);
@@ -24,7 +27,7 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
   const { options: providerOptions, error: providersError } = useProviderOptions();
 
   useEffect(() => {
-    setMode(initialMode === "bulk" ? "bulk" : "single");
+    setMode(normalizeMode(initialMode));
   }, [initialMode]);
 
   const handleDownload = async (e) => {
@@ -65,7 +68,7 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
   };
 
   const handleBulkQueued = (summaryText) => {
-    setMessage(`Bulk import: ${summaryText}.`);
+    setMessage(summaryText.endsWith(".") ? summaryText : `${summaryText}.`);
     setError("");
     if (onNavigateToQueue) {
       setTimeout(() => {
@@ -93,7 +96,7 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
   );
 
   return (
-    <div className={`narrow-page${mode === "bulk" ? " wide" : ""}`}>
+    <div className={`narrow-page${mode === "bulk" || mode === "export" ? " wide" : ""}`}>
       <section className="panel feature-panel">
         <div className="section-heading">
           <div>
@@ -133,6 +136,19 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
           >
             Bulk
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "export"}
+            className={mode === "export" ? "active" : ""}
+            onClick={() => {
+              setMode("export");
+              setError("");
+              setMessage("");
+            }}
+          >
+            Export
+          </button>
         </div>
 
         {mode === "single" ? (
@@ -159,7 +175,7 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
               {loading ? "Queueing..." : "Queue download"}
             </Button>
           </form>
-        ) : (
+        ) : mode === "bulk" ? (
           <div className="stacked-form">
             <BulkUrlImport
               policy={policy}
@@ -170,6 +186,18 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
               {policyGrid}
               {providersError ? <Alert tone="error">{providersError}</Alert> : null}
             </BulkUrlImport>
+          </div>
+        ) : (
+          <div className="stacked-form">
+            <ExportImport
+              policy={policy}
+              disabled={loading}
+              onError={(msg) => setError(msg || "")}
+              onQueued={handleBulkQueued}
+            >
+              {policyGrid}
+              {providersError ? <Alert tone="error">{providersError}</Alert> : null}
+            </ExportImport>
           </div>
         )}
 
@@ -183,6 +211,7 @@ export default function DownloaderForm({ onNavigateToQueue, initialMode = "singl
           <li>TikTok profiles scan for new posts.</li>
           <li>Post URLs download a single item. Photo posts use the Photo column, everything else the Video column.</li>
           <li>Bulk mode accepts many links at once (paste or drop a .txt file). Review before queueing.</li>
+          <li>Export mode imports TikTok Like List / Favorite Videos from an extracted .txt or user_data_tiktok.json. Share links resolve in Activity.</li>
           <li>With fallback on, the other providers that support the link are tried in turn.</li>
           <li>Archived media appears in the Archive view.</li>
         </ul>

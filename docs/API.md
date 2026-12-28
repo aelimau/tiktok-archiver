@@ -141,7 +141,7 @@ Parse a pasted or uploaded URL list without enqueueing jobs.
 
 - Body: `{ "text"?: string, "urls"?: string[] }` — at least one required; `text` wins when both are sent.
 - Extracts `http(s)` URLs from each line, dedupes, classifies with the same rules as `POST /api/download-url`.
-- `tiktokv.com` export links return per-line `EXPORT_IMPORT` errors (use TikTok export import when available).
+- `tiktokv.com` export links return per-line `EXPORT_IMPORT` errors (use TikTok export import).
 - Cap: **10_000** unique URLs per request; bulk text max **1_000_000** characters.
 - Response: `{ "targets": [{ "url", "type", "line" }], "errors": [{ "line", "raw", "code", "message" }], "counts": { "post", "channel" }, "stats": { "lines", "rawUrls", "unique", "duplicatesRemoved", "invalid" } }`
 
@@ -155,7 +155,27 @@ Create an async import batch and enqueue one **`import`** job that expands the l
 
 ### GET /api/import-batches/:id
 
-Import batch progress: `{ "id", "status", "total", "importJobId", "enqueued", "skipped", "pending", "invalid", "createdAt", ... }`.
+Import batch progress: `{ "id", "status", "total", "importJobId", "enqueued", "skipped", "pending", "pendingResolve", "invalid", "createdAt", ... }`.
+
+### POST /api/export-import/preview
+
+Parse an extracted TikTok data-export `.txt` list or `user_data_tiktok.json` without enqueueing jobs. Preview does **not** resolve share links unless `resolveSample` is set.
+
+- Body: `{ "format": "txt" | "json", "text": string, "sections"?: ["likes","favoriteVideos"], "resolveSample"?: number }`
+- JSON sections default to Like List and Favorite Videos. Favorite Sounds are ignored.
+- Cross-section duplicate video ids are counted once in `stats.uniqueVideoIds`.
+- `resolveSample` (max 3) fetches a few ids to verify cookies; it is not a full resolve.
+- Cap: **10_000** unique video ids; export text max **8_000_000** characters.
+- Response: `{ "stats": { "refs", "uniqueVideoIds", "duplicatesRemoved", "invalid", "likes", "favoriteVideos" }, "sections": { "likes", "favoriteVideos" }, "errors": [...], "sampleResolutions"?: [{ "videoId", "canonicalUrl"?, "error"? }] }`
+
+### POST /api/export-import/submit
+
+Create an async import batch from parsed export share URLs and enqueue one **`import`** job. The worker resolves `tiktokv.com` links to `https://www.tiktok.com/@user/video/{id}` (cookies, per-id cache, paced fetches), then fans out `post` jobs.
+
+- Body: same as preview, plus `"policy"?: Policy` and optional `"label"` (default `TikTok export`).
+- Response **201**: `{ "batch": { "id", "total", "invalid" }, "importJob": { "id", "status" }, "errors": [...], "policy", "stats" }`
+- Errors: `400 NO_URLS` when nothing valid remains; `400 BULK_LIMIT` over 10_000 unique videos.
+- Resolution can take a long time on large exports; progress is on the parent import job in Activity.
 
 ### POST /api/download-bulk
 

@@ -232,13 +232,30 @@ export const initDb = async () => {
       line INTEGER,
       state TEXT NOT NULL DEFAULT 'pending',
       job_id INTEGER,
+      share_url TEXT,
+      video_id TEXT,
+      resolve_error TEXT,
       FOREIGN KEY (batch_id) REFERENCES import_batches (id) ON DELETE CASCADE
     )
   `);
+  await addColumnIfMissing('import_batch_items', 'share_url', 'TEXT');
+  await addColumnIfMissing('import_batch_items', 'video_id', 'TEXT');
+  await addColumnIfMissing('import_batch_items', 'resolve_error', 'TEXT');
 
   await dbRun(
     'CREATE INDEX IF NOT EXISTS idx_import_batch_items_batch_state ON import_batch_items (batch_id, state)',
   );
+
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS export_resolve_cache (
+      video_id TEXT PRIMARY KEY,
+      canonical_url TEXT,
+      username TEXT,
+      status TEXT NOT NULL,
+      detail TEXT,
+      updated_at TEXT NOT NULL
+    )
+  `);
 
   await dbRun('CREATE INDEX IF NOT EXISTS idx_download_jobs_status_next ON download_jobs (status, next_attempt_at, id)');
   await dbRun('CREATE INDEX IF NOT EXISTS idx_post_sources_channel_source ON post_sources (channel_id, source, post_id)');

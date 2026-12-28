@@ -8,6 +8,7 @@ import {
   createCookiesStore,
   isTikTokCookieDomain,
   jsonArrayToNetscape,
+  netscapeToCookieHeader,
   normalizeCookieInput,
 } from './cookies-store.js';
 
@@ -82,6 +83,18 @@ test('browser mode and file mode are mutually exclusive', async (t) => {
   assert.equal(fs.existsSync(store.cookiesPath), false);
   assert.deepEqual(store.ytDlpCookieArgs(), ['--cookies-from-browser', 'chrome']);
   assert.deepEqual(store.cookieArgs(), []);
+});
+
+test('netscapeToCookieHeader keeps TikTok cookies only', () => {
+  const header = netscapeToCookieHeader(
+    [
+      '# Netscape HTTP Cookie File',
+      '.tiktok.com\tTRUE\t/\tTRUE\t0\tsessionid\tabc',
+      '#HttpOnly_.tiktok.com\tTRUE\t/\tTRUE\t0\ttt_csrf_token\txyz',
+      '.google.com\tTRUE\t/\tTRUE\t0\tsid\tnope',
+    ].join('\n'),
+  );
+  assert.equal(header, 'sessionid=abc; tt_csrf_token=xyz');
 });
 
 test('clear removes cookies and metadata', async (t) => {

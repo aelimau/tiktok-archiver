@@ -2,7 +2,7 @@
 
 Turns TikTok data-export share URLs into canonical profile links **without a browser**.
 
-**Archiver:** production port of this logic is planned in `backend/tiktok-export-resolver.js` — see `plans/tiktok-export-import.plan.md`. This folder remains the reference CLI and behavior spec.
+**Archiver:** production port of this logic lives in `backend/tiktok-export-resolver.js` (see `plans/completed/tiktok-export-import.plan.md`). This folder remains the reference CLI and behavior spec. Do not shell out to `resolve.py` from the app.
 
 **Input (share):** `https://www.tiktokv.com/share/video/7689854558083894561`
 

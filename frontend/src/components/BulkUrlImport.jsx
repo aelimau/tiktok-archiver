@@ -99,7 +99,7 @@ export default function BulkUrlImport({
       ];
       if (importJobId) parts.push(`job #${importJobId} in Activity`);
       if (invalid) parts.push(`${invalid} invalid skipped`);
-      onQueued?.(parts.join(". "), data);
+      onQueued?.(`Bulk import: ${parts.join(". ")}.`, data);
       setText("");
       setPreview(null);
     } catch (err) {

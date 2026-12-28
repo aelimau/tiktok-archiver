@@ -19,3 +19,12 @@ for tiktok data export files:
             process the selected keys 
 
     links are shortened/anonymized: tiktokv/share/videoID, need to resolve to tiktok.com/@/video/videoID
+
+## Archiver v1
+
+Shipped path: Download tab **Export** mode. User unzips the official export locally and drops extracted `Like List.txt`, `Favorite Videos.txt`, or `user_data_tiktok.json`. Zip member picking is deferred.
+
+- Plan: `plans/completed/tiktok-export-import.plan.md`
+- Resolver spec / CLI: `debug/resolver/` (`resolve.py`)
+- Production resolver: `backend/tiktok-export-resolver.js`
+- Fixtures: `example_data/raw/`

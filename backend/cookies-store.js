@@ -30,6 +30,29 @@ export const isTikTokCookieDomain = (domain) => {
   return normalized === 'tiktok.com' || normalized.endsWith('.tiktok.com');
 };
 
+/**
+ * Build a Cookie request header from Netscape cookies.txt for TikTok hosts.
+ * Expired cookies are still sent so a slightly stale export can authenticate.
+ */
+export const netscapeToCookieHeader = (text) => {
+  const pairs = [];
+  const seen = new Set();
+  for (const rawLine of String(text || '').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || (line.startsWith('#') && !line.startsWith('#HttpOnly_'))) continue;
+    const parts = line.replace(/^#HttpOnly_/, '').split('\t');
+    if (parts.length < 7) continue;
+    const domain = parts[0];
+    const name = parts[5];
+    const value = parts.slice(6).join('\t');
+    if (!name || !isTikTokCookieDomain(domain)) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    pairs.push(`${name}=${value}`);
+  }
+  return pairs.join('; ');
+};
+
 const readMetaFile = (metaPath) => {
   if (!fs.existsSync(metaPath)) {
     return {
@@ -331,6 +354,15 @@ export const createCookiesStore = ({ dataDir = defaultDataDir } = {}) => {
 
   const hasCookies = () => fileConfigured() || browserConfigured();
 
+  const readCookieHeader = () => {
+    if (!fileConfigured()) return '';
+    try {
+      return netscapeToCookieHeader(fs.readFileSync(cookiesPath, 'utf8'));
+    } catch {
+      return '';
+    }
+  };
+
   const cookieArgs = () =>
     fileConfigured() ? ['--cookies', cookiesPath] : [];
 
@@ -355,6 +387,7 @@ export const createCookiesStore = ({ dataDir = defaultDataDir } = {}) => {
     hasCookies,
     cookieArgs,
     ytDlpCookieArgs,
+    readCookieHeader,
   };
 };
 
@@ -369,3 +402,4 @@ export const setBrowserMode = (options) => defaultStore.setBrowserMode(options);
 export const hasCookies = () => defaultStore.hasCookies();
 export const cookieArgs = () => defaultStore.cookieArgs();
 export const ytDlpCookieArgs = () => defaultStore.ytDlpCookieArgs();
+export const readCookieHeader = () => defaultStore.readCookieHeader();

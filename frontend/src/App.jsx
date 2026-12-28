@@ -186,7 +186,11 @@ export default function App() {
       const downloaderQuery = new URLSearchParams(query || "");
       return (
         <DownloaderForm
-          initialMode={downloaderQuery.get("mode") === "bulk" ? "bulk" : "single"}
+          initialMode={
+            downloaderQuery.get("mode") === "bulk" || downloaderQuery.get("mode") === "export"
+              ? downloaderQuery.get("mode")
+              : "single"
+          }
           onNavigateToQueue={() => navigate("queue")}
         />
       );

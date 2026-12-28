@@ -7,6 +7,7 @@ TikTok Archiver is a self-hosted media archive for TikTok profiles, individual v
 - Monitor TikTok profiles listed in the web UI or `data/channels.txt`.
 - Scan monitored profiles and queue newly discovered posts. A source is rescanned once its last finished scan is more than six hours old, so restarts do not trigger scans.
 - Download individual TikTok video, photo slideshow, gallery, and generic supported URLs on demand.
+- Import TikTok data-export Like List / Favorite Videos (`.txt` or `user_data_tiktok.json`) from the Download tab Export mode.
 - Store archive metadata in SQLite at `data/tiktok.db`.
 - Store media files on disk under `downloads/username/`.
 - Browse, filter, preview, and download archived media from the web UI.

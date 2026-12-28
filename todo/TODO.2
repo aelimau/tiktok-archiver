@@ -13,15 +13,15 @@ Open items only (`[ ]`). Same **##** sections as `TODO.1` / `TODO.3`. **Verified
   Slideshows hinted from scans use the **photo** column; posts still on `/video/` URLs without a slideshow hint use the **video** column, so failures can chain **musicaldown → ytdlp** (`ytdlp` rejects slideshows in `backend/providers/ytdlp.js`) instead of `gallery-dl`.  
   **Fix direction:** After musicaldown failure on photo/slideshow (or when metadata says slideshow), try `gallery-dl` with cookies; optionally detect “no links” vs private before touching ytdlp.
 
-- [ ] **Default chain: prefer musicaldown for TikTok video downloads, ytdlp as fallback**  
-  **Verified:** Registry order is `[ytdlp, musicaldown, gallery-dl]` (`backend/providers/index.js`). Defaults prefer **ytdlp** first (`DEFAULT_DOWNLOAD_POLICY`). Profile **listing** already uses yt-dlp only (`backend/downloader.js` `scanProfile`)—that matches “ytdlp as profiler.”  
-  **This item is a product default change**, not new plumbing: e.g. default video provider `musicaldown` with fallback on, or reorder registry for TikTok URLs only.
-
 ### Provider model & monitoring
 
+- [ ] **Discovery layer before download (yt-dlp / gallery-dl as profiler, not only providers)**  
+  **Verified:** `scanProfile` is yt-dlp-only (`downloader.js`). Post jobs: yt-dlp **requires** metadata in `ytdlp.acquire`; `musicaldown` / `gallery-dl` call optional `fetchOptionalMetadata` inside each provider (`providers/musicaldown.js`, `providers/shared.js`)—no shared pre-flight. Profile bio/PFP are not tied to download provider (`plans/profile-metadata.plan.md`).  
+  **Direction:** Central discovery step per job (post metadata + identity; profile snapshot when appropriate) using yt-dlp/cookies/HTML, then delegate bytes to musicaldown / yt-dlp / gallery-dl per policy. Keeps **yt-dlp-first defaults** while still allowing musicaldown for quality when user opts in. Sketches from TODO.1.
+
 - [ ] **Provider capability tags** (videos, images, cookies, TikTok-only, …)  
-  **Verified:** API returns `id`, `label`, `kinds` only (`docs/API.md`). Cookie use is implicit (passed in `shared.js` for ytdlp/gallery-dl, not musicaldown).  
-  **Use:** UI hints on Download + Profiles, and smarter fallback ordering.
+  **Verified:** API returns `id`, `label`, `kinds` only (`docs/API.md`). Cookie use is implicit (yt-dlp/gallery-dl in `shared.js`; musicaldown uses curl_cffi to musicaldown.com only, not TikTok session cookies).  
+  **Use:** UI hints on Download + Profiles (e.g. “higher quality, no logged-in posts”), and smarter fallback ordering.
 
 - [ ] **Monitored profiles: separate fallback toggle (match Download tab)**  
   **Verified:** Profiles choose one **source provider** (`auto` | `musicaldown` | `yt-dlp` | `gallery-dl`) per source—no per-kind columns, no fallback checkbox (`ChannelManager.jsx`, `policyForSourceProvider`). `auto` = full default policy with fallback; named providers = single provider per kind with **no** fallback (except photo kind falls back to defaults when provider can’t serve it, e.g. ytdlp for photos → gallery-dl default).
@@ -40,15 +40,14 @@ _No open items — see `TODO.3`._
 
 ## On-demand download & imports
 
-- [ ] **TikTok data export import (ZIP / `.json` / export `.txt`)**  
-  **Verified:** No export parser or upload API. Example shapes under `debug/bulk_url_import/example_data/` (`Like List.txt` with `Link: https://www.tiktokv.com/share/video/…`, `user_data_tiktok.json`). `identity.js` does not resolve `tiktokv.com` / anonymized export hosts to `tiktok.com/@…/video/…`.  
-  **Scope (v1):** Drop extracted `.txt` / `user_data_tiktok.json` (user unzips official zip); sections **Like List** + **Favorite Videos**; parse → **import batch** with share URLs; **resolve in `processImport`** (port `debug/resolver/resolve.py`: rehydration HTML, cookies, per-id cache) → canonical URLs → existing fan-out. Export mode on Download. Zip client-unzip later.  
-  **Depends on:** **Async import batches** (shipped); audio decision below for Favorite Sounds.  
-  **Plan:** `plans/tiktok-export-import.plan.md`.
+- [ ] **TikTok export: ZIP upload + member picker**  
+  **Verified:** v1 ships extracted `.txt` / `user_data_tiktok.json` only (`ExportImport.jsx`); user unzips official export locally. Harness README still sketches multi-file ZIP trees.  
+  **Scope:** Client-side zip read; pick `Like List.txt` / `Favorite Videos.txt` or JSON keys without manual unzip.  
+  **Plan follow-up:** `plans/completed/tiktok-export-import.plan.md` (ZIP deferred).
 
 - [ ] **[Decision] Audio: dedicated downloads vs strip vs slideshow-only**  
-  **Verified:** `gallery-dl` **filters out** TikTok slideshow MP3s (`gallery-dl.js` `--filter`). Archive still models `audio` type, soundtrack UI in `ArchiveViewer.jsx`, and filters (`ArchiveFilters.jsx`). No first-class “audio-only download” on the Download tab.  
-  **Options:** (A) Allow audio extract/download with layout e.g. `downloads/@user/audio/`; (B) Keep soundtrack only as slideshow sidecar; (C) Remove audio type/UI if unused. Pick before building export import (exports list “favorite sounds” separately).
+  **Verified:** `gallery-dl` **filters out** TikTok slideshow MP3s (`gallery-dl.js` `--filter`). Archive still models `audio` type, soundtrack UI in `ArchiveViewer.jsx`, and filters (`ArchiveFilters.jsx`). No first-class “audio-only download” on the Download tab. Export import ignores Favorite Sounds until this is decided.  
+  **Options:** (A) Allow audio extract/download with layout e.g. `downloads/@user/audio/`; (B) Keep soundtrack only as slideshow sidecar; (C) Remove audio type/UI if unused.
 
 ---
 
@@ -61,8 +60,8 @@ _No open items — see `TODO.3`._
 ## Profile & user experience
 
 - [ ] **Fetch profile metadata (bio, display name, followers, likes, avatar)**  
-  **Verified:** Users/Profiles use **generated avatar tones** only (`getAvatarTone`, no TikTok avatar URL). No schema fields for follower counts or bio in `schema.js` / `channels` table. `scanProfile` (`downloader.js`) only flat-lists posts; yt-dlp playlist JSON has secUid + video count, not bio/followers/avatar.  
-  **Plan:** `plans/profile-metadata.plan.md` — parse `webapp.user-detail` (spike fetch path), store on `channels`, cache avatar under `data/avatars/`, refresh on profile scan, extend Users/Profiles API + UI; distinguish TikTok `heart_count` from archiver `likes_count`.
+  **Verified:** Users/Profiles use **generated avatar tones** only (`getAvatarTone`, no TikTok avatar URL). No schema fields for follower counts or bio in `schema.js` / `channels` table. `scanProfile` (`downloader.js`) only flat-lists posts; yt-dlp playlist JSON has secUid + video count, not bio/followers/avatar. On-demand download only `INSERT OR IGNORE` channel rows (`archive-catalog.js`)—no profile fetch.  
+  **Plan:** `plans/profile-metadata.plan.md` — parse `webapp.user-detail` (spike fetch path), store on `channels`, cache avatar under `data/avatars/`, refresh on profile scan + optional lazy user detail; **independent of download provider** (musicaldown does not supply bio/PFP). Distinguish TikTok `heart_count` from archiver `likes_count`. Complements **Discovery layer** backlog item.
 
 ---
 

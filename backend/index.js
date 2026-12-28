@@ -17,6 +17,8 @@ import {
   SYNC_BULK_MAX,
 } from './bulk-url-import.js';
 import { getBatchStatus, submitImportBatch } from './import-batch.js';
+import { previewExportImport, submitExportImport } from './tiktok-export-import.js';
+import { createDefaultExportResolver } from './tiktok-export-resolver.js';
 import { getSystemStatus } from './status.js';
 import { defaultProviders } from './providers/index.js';
 import {
@@ -52,7 +54,7 @@ const startedAt = new Date().toISOString();
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(requestLogger);
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -205,6 +207,43 @@ app.post(
         result.errors.length
           ? 'No valid URLs to queue; fix export or invalid links and try again'
           : 'No URLs found in text',
+      );
+    }
+    res.status(201).json(result);
+  }),
+);
+
+app.post(
+  '/api/export-import/preview',
+  asyncRoute(async (req, res) => {
+    res.json(
+      await previewExportImport(req.body, {
+        resolveVideoIds: createDefaultExportResolver(database),
+      }),
+    );
+  }),
+);
+
+app.post(
+  '/api/export-import/submit',
+  asyncRoute(async (req, res) => {
+    const { policy, serializedPolicy } = resolveBulkPolicy(req.body);
+    const label =
+      typeof req.body?.label === 'string' && req.body.label.trim()
+        ? req.body.label.trim()
+        : 'TikTok export';
+    const result = await submitExportImport(downloadQueue, database, req.body, {
+      policyJson: serializedPolicy,
+      label,
+      resolvedPolicy: policy,
+    });
+    if (!result.batch.total) {
+      throw new ApiError(
+        400,
+        'NO_URLS',
+        result.errors.length
+          ? 'No valid export videos to queue; fix the file and try again'
+          : 'No export videos found in file',
       );
     }
     res.status(201).json(result);

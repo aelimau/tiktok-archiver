@@ -23,6 +23,7 @@ import * as jobs from './repositories/job-repository.js';
 import { getPostById } from './repositories/post-repository.js';
 import * as importBatchRepo from './repositories/import-batch-repository.js';
 import { cancelImportBatch } from './import-batch.js';
+import { createDefaultExportResolver, formatResolveFailure } from './tiktok-export-resolver.js';
 
 const IMPORT_CHUNK_SIZE = 50;
 
@@ -33,8 +34,9 @@ const IMPORT_CHUNK_SIZE = 50;
  * cancellation, and acquisition dispatch. HTTP routes and profile monitoring
  * use this interface without seeing database helpers or child processes.
  */
-export const createDownloadQueue = ({ database, acquisition }) => {
+export const createDownloadQueue = ({ database, acquisition, resolveExportVideoIds } = {}) => {
   const { run, get, all } = database;
+  const resolveExportIds = resolveExportVideoIds || createDefaultExportResolver(database);
   let isProcessing = false;
   let isPaused = false;
   let retryTimer = null;
@@ -343,12 +345,115 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       `Expanding import batch #${batchId} (${totalItems} URLs)...`,
     );
 
+    const uniqueResolveTotal = async () => {
+      const row = await get(
+        `SELECT COUNT(DISTINCT video_id) AS total
+         FROM import_batch_items
+         WHERE batch_id = ? AND video_id IS NOT NULL`,
+        [batchId],
+      );
+      return row?.total || 0;
+    };
+    const uniqueResolveRemaining = async () => {
+      const row = await get(
+        `SELECT COUNT(DISTINCT video_id) AS total
+         FROM import_batch_items
+         WHERE batch_id = ? AND state = 'pending_resolve' AND video_id IS NOT NULL`,
+        [batchId],
+      );
+      return row?.total || 0;
+    };
+
     while (true) {
       const latest = await jobs.getJobById(get, job.id);
       if (latest?.status === 'cancelled') {
         await importBatchRepo.updateBatchStatus(run, batchId, 'cancelled');
         await importBatchRepo.markPendingItemsSkipped(run, batchId);
         return;
+      }
+
+      const pendingResolve = await importBatchRepo.listPendingResolveItems(
+        all,
+        batchId,
+        IMPORT_CHUNK_SIZE,
+      );
+      if (pendingResolve.length) {
+        const uniqueIds = [
+          ...new Set(pendingResolve.map((item) => item.video_id).filter(Boolean)),
+        ];
+        if (!uniqueIds.length) {
+          for (const item of pendingResolve) {
+            await importBatchRepo.markItemResolveFailed(
+              run,
+              item.id,
+              'Resolve error: no video id in URL',
+            );
+          }
+          continue;
+        }
+        const resolveTotal = await uniqueResolveTotal();
+        const remainingBefore = await uniqueResolveRemaining();
+        const alreadyResolved = Math.max(0, resolveTotal - remainingBefore);
+
+        const outcomes = await resolveExportIds(uniqueIds, {
+          shouldStop: async () =>
+            (await jobs.getJobById(get, job.id))?.status === 'cancelled',
+          onProgress: async ({ done }) => {
+            const resolved = alreadyResolved + done;
+            const counts = await importBatchRepo.countItemsByState(all, batchId);
+            const enqueued = counts.enqueued + counts.skipped;
+            const progress =
+              resolveTotal > 0 ? Math.min(49, Math.round((resolved / resolveTotal) * 50)) : 0;
+            await jobs.updateJobStatus(
+              run,
+              job.id,
+              progress,
+              'downloading',
+              `Resolved ${resolved}/${resolveTotal} unique ids; enqueued ${enqueued}/${totalItems} URLs...`,
+            );
+          },
+        });
+
+        const cancelledAfterResolve = (await jobs.getJobById(get, job.id))?.status === 'cancelled';
+        if (cancelledAfterResolve) {
+          await importBatchRepo.updateBatchStatus(run, batchId, 'cancelled');
+          await importBatchRepo.markPendingItemsSkipped(run, batchId);
+          return;
+        }
+
+        const itemsForIds = await importBatchRepo.listPendingResolveItemsByVideoIds(
+          all,
+          batchId,
+          uniqueIds,
+        );
+        for (const item of itemsForIds) {
+          const outcome = outcomes.get(String(item.video_id));
+          if (outcome?.ok && outcome.canonicalUrl) {
+            await importBatchRepo.markItemResolved(run, item.id, outcome.canonicalUrl);
+          } else {
+            const detail = formatResolveFailure(outcome);
+            await importBatchRepo.markItemResolveFailed(
+              run,
+              item.id,
+              `Resolve error: ${detail}`,
+            );
+          }
+        }
+
+        const remainingAfter = await uniqueResolveRemaining();
+        const resolvedNow = Math.max(0, resolveTotal - remainingAfter);
+        const counts = await importBatchRepo.countItemsByState(all, batchId);
+        const enqueued = counts.enqueued + counts.skipped;
+        const progress =
+          resolveTotal > 0 ? Math.min(49, Math.round((resolvedNow / resolveTotal) * 50)) : 0;
+        await jobs.updateJobStatus(
+          run,
+          job.id,
+          progress,
+          'downloading',
+          `Resolved ${resolvedNow}/${resolveTotal} unique ids; enqueued ${enqueued}/${totalItems} URLs...`,
+        );
+        continue;
       }
 
       const pending = await importBatchRepo.listPendingItems(all, batchId, IMPORT_CHUNK_SIZE);
@@ -366,17 +471,23 @@ export const createDownloadQueue = ({ database, acquisition }) => {
       }
 
       const counts = await importBatchRepo.countItemsByState(all, batchId);
-      const done = counts.enqueued + counts.skipped;
+      const done = counts.enqueued + counts.skipped + counts.invalid;
       const progress =
-        totalItems > 0 ? Math.min(99, Math.round((done / totalItems) * 100)) : 100;
-      const statusLine = `Enqueued ${done} / ${totalItems} URLs (${counts.pending} remaining)...`;
+        totalItems > 0 ? Math.min(99, Math.round(50 + (done / totalItems) * 50)) : 100;
+      const statusLine = `Enqueued ${counts.enqueued + counts.skipped} / ${totalItems} URLs (${counts.pending} remaining)...`;
       await jobs.updateJobStatus(run, job.id, progress, 'downloading', statusLine);
     }
 
     const finalCounts = await importBatchRepo.countItemsByState(all, batchId);
-    const summary = `Import complete. Enqueued ${finalCounts.enqueued}, skipped ${finalCounts.skipped} duplicate or active jobs.`;
+    const resolveFailed = finalCounts.invalid;
+    const summaryParts = [
+      `Import complete. Enqueued ${finalCounts.enqueued}, skipped ${finalCounts.skipped} duplicate or active jobs.`,
+    ];
+    if (resolveFailed) {
+      summaryParts.push(`${resolveFailed} unresolved or invalid.`);
+    }
     await importBatchRepo.updateBatchStatus(run, batchId, 'completed');
-    await jobs.updateJobStatus(run, job.id, 100, 'completed', summary);
+    await jobs.updateJobStatus(run, job.id, 100, 'completed', summaryParts.join(' '));
   };
 
   const processMedia = async (job) => {

@@ -92,7 +92,8 @@ export const getBatchStatus = async (database, batchId) => {
     enqueued: counts.enqueued,
     skipped: counts.skipped,
     pending: counts.pending,
-    invalid: stats?.invalid ?? counts.invalid,
+    pendingResolve: counts.pending_resolve,
+    invalid: counts.invalid || stats?.invalid || 0,
     createdAt: batch.created_at,
     errorMessage: batch.error_message,
   };

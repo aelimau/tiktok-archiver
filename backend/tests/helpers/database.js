@@ -140,7 +140,20 @@ export const createQueueSchema = async (database) => {
       type TEXT NOT NULL,
       line INTEGER,
       state TEXT NOT NULL DEFAULT 'pending',
-      job_id INTEGER
+      job_id INTEGER,
+      share_url TEXT,
+      video_id TEXT,
+      resolve_error TEXT
+    )
+  `);
+  await database.run(`
+    CREATE TABLE export_resolve_cache (
+      video_id TEXT PRIMARY KEY,
+      canonical_url TEXT,
+      username TEXT,
+      status TEXT NOT NULL,
+      detail TEXT,
+      updated_at TEXT NOT NULL
     )
   `);
   await database.run(`
